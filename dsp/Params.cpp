@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
+#include "Params.h"
+#include <cmath>
+#include <cstdio>
+
+namespace df
+{
+const char *const INST_NAME[NINST] = {"Kick", "Snare 1", "Snare 2", "Tom High", "Tom Low",
+                                      "Cymbal", "Cowbell", "Closed Hat", "Open Hat", "FM Drum"};
+const char *const INST_SHORT[NINST] = {"KICK", "SNR1", "SNR2", "TOMH", "TOML", "CYM", "COWB", "CH", "OH", "FM"};
+const int INST_NOTE[NINST] = {36, 37, 38, 39, 40, 41, 42, 43, 44, 45};
+const int INST_COLOR_NOTE[NINST] = {48, 49, 50, 51, 52, 53, -1, 55, 56, 57};
+
+const char *const DIV_NAME[NDIV] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
+const float DIV_BEATS[NDIV] = {0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f};
+
+const ParamDef PARAMS[NPARAM] = {
+    {"kick_level", "Kick Level", "LEVEL", 0.80f, K_PCT, 0},
+    {"kick_pitch", "Kick Pitch", "PITCH", 0.40f, K_PCT, 0},
+    {"kick_decay", "Kick Decay", "DECAY", 0.45f, K_PCT, 0},
+    {"sn1_level", "Snare 1 Level", "LEVEL", 0.70f, K_PCT, 0},
+    {"sn1_decay", "Snare 1 Decay", "DECAY", 0.45f, K_PCT, 0},
+    {"sn1_tone", "Snare 1 Tone/Snap", "TONE / SNAP", 0.50f, K_PCT, 0},
+    {"sn2_level", "Snare 2 Level", "LEVEL", 0.70f, K_PCT, 0},
+    {"sn2_decay", "Snare 2 Decay", "DECAY", 0.40f, K_PCT, 0},
+    {"sn2_tone", "Snare 2 Tone", "TONE", 0.55f, K_PCT, 0},
+    {"tom_level", "Toms Level", "LEVEL", 0.70f, K_PCT, 0},
+    {"tom_pitch", "Toms Pitch", "PITCH", 0.45f, K_PCT, 0},
+    {"cym_level", "Cymbal Level", "LEVEL", 0.60f, K_PCT, 0},
+    {"cym_decay", "Cymbal Decay", "CYM DECAY", 0.55f, K_PCT, 0},
+    {"cow_level", "Cowbell Level", "LEVEL", 0.60f, K_PCT, 0},
+    {"ch_level", "Closed Hat Level", "LEVEL", 0.65f, K_PCT, 0},
+    {"hat_tone", "Hats Tone", "HATS TONE", 0.50f, K_PCT, 0},
+    {"oh_level", "Open Hat Level", "LEVEL", 0.65f, K_PCT, 0},
+    {"oh_decay", "Open Hat Decay", "OPEN HAT DECAY", 0.40f, K_PCT, 0},
+    {"fm_level", "FM Level", "LEVEL", 0.65f, K_PCT, 0},
+    {"fm_mod", "FM Mod Pitch", "MOD PITCH", 0.45f, K_PCT, 0},
+    {"fm_amount", "FM Amount", "FM AMT", 0.40f, K_PCT, 0},
+    {"fm_decay", "FM Decay", "DECAY", 0.35f, K_PCT, 0},
+    {"fm_car", "FM Carrier Pitch", "CARRIER PITCH", 0.40f, K_PCT, 0},
+    {"dist_on", "Distortion On", "ON", 0.0f, K_ONOFF, 2},
+    {"dist", "Distortion", "DISTORTION", 0.35f, K_PCT, 0},
+    {"master", "Master Level", "MASTER", 0.7071f, K_DB, 0},
+    {"accent", "Accent Amount", "ACCENT", 0.50f, K_PCT, 0},
+    {"col_kick", "Kick Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"col_sn1", "Snare 1 Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"col_sn2", "Snare 2 Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"col_tomh", "Tom High Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"col_toml", "Tom Low Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"col_cym", "Cymbal Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"col_ch", "Closed Hat Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"col_oh", "Open Hat Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"col_fm", "FM Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"swing", "Swing", "SWING", 0.0f, K_SWING, 0},
+    {"random", "Randomness", "RANDOM", 0.0f, K_PCT, 0},
+    {"division", "Time Division", "TIME DIV", 0.5f, K_CHOICE, NDIV},
+    {"tempo", "Tempo (internal)", "TEMPO", (120.0f - 30.0f) / 270.0f, K_BPM, 0},
+    {"pattern", "Pattern", "PATTERN", 0.0f, K_PATTERN, NPATTERN},
+};
+
+int colorParam(int i)
+{
+    if (i == I_COW)
+        return -1;
+    return P_COL_KICK + (i < I_COW ? i : i - 1);
+}
+
+void paramText(int p, float v, char *out, int n)
+{
+    const ParamDef &d = PARAMS[p];
+    switch (d.kind) {
+    case K_PCT: std::snprintf(out, (size_t)n, "%d", (int)std::lround(v * 100.0f)); break;
+    case K_ONOFF: std::snprintf(out, (size_t)n, "%s", v >= 0.5f ? "ON" : "OFF"); break;
+    case K_CHOICE: std::snprintf(out, (size_t)n, "%s", DIV_NAME[stepOf(p, v)]); break;
+    case K_SWING: std::snprintf(out, (size_t)n, "%d%%", (int)std::lround(swingOf(v) * 100.0f)); break;
+    case K_BPM: std::snprintf(out, (size_t)n, "%.1f BPM", bpmOf(v)); break;
+    case K_PATTERN: {
+        int i = stepOf(p, v);
+        std::snprintf(out, (size_t)n, "%c%02d", 'A' + i / 16, i % 16 + 1);
+        break;
+    }
+    case K_DB: {
+        float g = v * v * 2.0f;                     /* the master: 0..+6 dB, 0.707 = 0 dB */
+        if (g < 1e-4f)
+            std::snprintf(out, (size_t)n, "-inf dB");
+        else
+            std::snprintf(out, (size_t)n, "%+.1f dB", 20.0f * std::log10(g));
+        break;
+    }
+    }
+}
+} // namespace df

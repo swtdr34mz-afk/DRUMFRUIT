@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
+/* DRUMFRUIT INSECT as a plugin (VST3, AU on the Mac, LV2 on Linux) and a standalone app: the engine (dsp/Engine.h),
+ * its parameters for the host (automation, saved with the project), the 64 patterns saved with the project too.
+ * MIDI in: each instrument's note plays it (velocity 100 and up: accented), its Color note plays it with Color.
+ * The sequencer runs on the host's transport; with the host stopped (and in the standalone app) on its own clock,
+ * started and stopped from the panel. */
+#pragma once
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <atomic>
+#include "Engine.h"
+
+class DrumfruitProcessor : public juce::AudioProcessor
+{
+public:
+    DrumfruitProcessor();
+    ~DrumfruitProcessor() override = default;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout &layouts) const override;
+    void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
+
+    juce::AudioProcessorEditor *createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "DRUMFRUIT INSECT"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 3.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return "DRUMFRUIT INSECT"; }
+    void changeProgramName(int, const juce::String &) override {}
+    void getStateInformation(juce::MemoryBlock &destData) override;
+    void setStateInformation(const void *data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+    juce::RangedAudioParameter *param(int p) const { return params[p]; }
+
+    /* the panel's own transport (the host stopped, or the standalone app) and pads */
+    void setInternalPlay(bool on) { internalPlay.store(on); }
+    bool internalPlaying() const { return internalPlay.load(); }
+    void pad(int inst, float vel, bool accent, bool color);
+
+    /* what the panel shows */
+    std::atomic<int> stepNow{-1};
+    std::atomic<float> meter[df::NINST] = {};
+    std::atomic<bool> hostPlaying{false};
+
+    /* the patterns: read and written under the lock (the panel edits them, the audio thread plays them) */
+    df::Pattern patternCopy(int i) const;
+    void setPattern(int i, const df::Pattern &p);
+
+private:
+    df::Engine engine;
+    juce::RangedAudioParameter *params[df::NPARAM] = {};
+    std::atomic<bool> internalPlay{false};
+    double internalPpq = 0.0;
+    bool lastHostPlaying = false;
+    bool engineWasInternal = false;
+    mutable juce::SpinLock patLock;
+
+    struct PadHit {
+        int inst;
+        float vel;
+        bool accent, color;
+    };
+    juce::AbstractFifo padFifo{64};
+    std::array<PadHit, 64> pads;
+
+    void handleMidi(const juce::MidiMessage &m);
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumfruitProcessor)
+};
