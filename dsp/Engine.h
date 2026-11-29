@@ -12,6 +12,20 @@
 
 namespace df
 {
+/* what the panel does to the sequencer live (set before each block) */
+struct Live {
+    uint32_t mute = 0;          /* instruments silenced (the mute group, or all outside the solo group) */
+    uint32_t roll = 0;          /* instruments rolled (the roller strip held): their tracks' own events rest */
+    float rollBeats = 0.25f;    /* the roll's rate, in quarter notes */
+    bool loop = false;          /* the looper strip held */
+    float loopBeats = 1.0f;     /* its length */
+    bool atEnd = true;          /* a new pattern at the end of the one playing (else at once) */
+    bool songOn = false;        /* SONG: the chain plays, a pattern after the other */
+    int song[16] = {};
+    int songLen = 0;
+    bool rec = false;           /* recording: the rolls go into the pattern too */
+};
+
 struct Transport {
     bool playing = false;
     double ppq = 0.0;       /* the position, in quarter notes, at the block's first sample */
@@ -38,6 +52,12 @@ public:
     std::atomic<int> stepNow{-1};
     std::atomic<float> meter[NINST] = {};
     int activePattern() const { return active; }
+    Live live;
+    /* a hit recorded into the playing pattern, at ppq (quantized to its step, or its timing kept as the step's
+     * shift); false if the sequencer is not running */
+    bool record(int inst, const Hit &h, double ppq, bool quantize);
+    /* where the sequencer is (quarter notes, after the looper), for recording */
+    double positionNow() const { return posNow; }
 
 private:
     float sr = 48000.0f;
@@ -73,6 +93,12 @@ private:
     Rng seqRng{0x51ED2701u};
 
     void collect(const Pattern &pat, long long sFrom, long long sTo, double ppq0, double spb);
+    void sequence(long long sFrom, long long sTo, double ppq0, double spb);
+    bool loopActive = false;
+    double loopStart = 0.0, lastSwitch = -1.0, posNow = 0.0, rollCtr = 0.0;
+    uint32_t lastRoll = 0;
+    int songPos = 0;
+    bool running = false;
     void renderOne(float &l, float &r);
     Reverb reverb;
     MasterFilter filter;

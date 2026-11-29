@@ -47,7 +47,23 @@ private:
     Knob *cymLevel = nullptr;
     std::vector<juce::Component *> vibeParts;     /* the VIBE strip's controls (dimmed in ORIGINAL) */
     float vibeShown = -1.0f;
-    bool colorHeld = false, shiftHeld = false;
+    bool colorHeld = false, shiftHeld = false, colorLatched = false;
+    /* the buttons' latched states, as on the Impact: ERASE or COPY armed (then a pad, PTRN + a step, BANK + a
+     * step), LAST STEP armed, CURRENT TRACK for swing and random, the selected step (its repeats, its shift) */
+    enum Arm { ARM_NONE, ARM_ERASE, ARM_COPY };
+    int armed = ARM_NONE, armKind = 0, copyFrom = -1;
+    bool lastStepArmed = false, ctSwing = false, ctRandom = false;
+    int selStep = -1;
+    std::vector<double> taps;
+    int flashStep = -1;
+    juce::uint32 flashUntil = 0;
+    df::Pattern snap;                              /* the pattern shown, copied once each poll */
+    int shownPattern() const;
+    void setPatternParam(int n);
+    void editPattern(int index, const std::function<void(df::Pattern &)> &f);
+    void tap();
+    void stripTouched(int zone);
+    struct Strip;
 
     void build();
     void renderBackground(float sc);

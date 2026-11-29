@@ -49,9 +49,27 @@ public:
     enum Mode { M_SONG, M_BANK, M_PTRN, M_STEP, M_ACCNT };
     std::atomic<int> uiMode{M_STEP}, selInst{df::I_KICK}, tomType{0}, cymType{0}, page{0};
     std::atomic<float> uiScale{0.75f};
+    /* the sequencer's live controls from the panel (the engine's Live, set each block) */
+    std::atomic<bool> recording{false}, unquantized{false}, followHost{true}, atEnd{true}, rollerMode{true};
+    std::atomic<bool> muteOn{false}, soloOn{false};
+    std::atomic<uint32_t> muteMask{0}, soloMask{0};
+    std::atomic<int> stripZone{-1};
+    std::atomic<bool> followPage{false};         /* << >> both lit: the step buttons follow the playing page */
+    std::atomic<juce::uint32> midiSeen{0};       /* (the MIDI LED: lit until then) */              /* the touch strip: -1 untouched, 0..3 (1/4 .. 1/32) */
+    std::atomic<bool> stripRolls{true};          /* (false while it sets a step's repeat) */
+    /* SONG: the chain of patterns */
+    void songAppend(int pattern);
+    void songClear();
+    std::vector<int> songCopy() const;
+    /* SAVE / REVERT: the pattern as last saved (or as the project loaded it) */
+    void savePattern(int i);
+    void saveBank(int bank);
+    void revertPattern(int i);
+    /* the effective mute: the mute group, or all but the solo group */
+    uint32_t silenced() const;
 
     /* what the panel shows */
-    std::atomic<int> stepNow{-1};
+    std::atomic<int> stepNow{-1}, patternNow{0};
     std::atomic<float> meter[df::NINST] = {};
     std::atomic<bool> hostPlaying{false};
 
@@ -66,6 +84,10 @@ private:
     double internalPpq = 0.0;
     bool lastHostPlaying = false;
     bool engineWasInternal = false;
+    std::vector<df::Pattern> saved = std::vector<df::Pattern>((size_t)df::NPATTERN);
+    std::vector<int> song;
+    uint32_t heldNotes = 0;                      /* instruments whose MIDI note is held (the roller rolls them) */
+    double blockPpq = 0.0;
     mutable juce::SpinLock patLock;
 
     struct PadHit {

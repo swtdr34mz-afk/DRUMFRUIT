@@ -233,6 +233,127 @@ int main()
         (void)ref;
     }
 
+    /* the panel's live functions: mute, roller (running and stopped), looper, song, at end off, recording */
+    {
+        Engine &en = *e;
+        auto bar = [&](int blocks, double startPpq, std::vector<int> *on) {
+            Transport t;
+            t.playing = true;
+            t.ppq = startPpq;
+            std::vector<float> x((size_t)blocks * 512);
+            for (int b = 0; b < blocks; ++b) {
+                en.process(x.data() + b * 512, nullptr, 512, t);
+                t.ppq += 512 * (120.0 / 60.0 / 48000.0);
+            }
+            if (on) {
+                int lastAbove = -100000;
+                for (int i = 0; i < (int)x.size(); ++i)
+                    if (std::fabs(x[(size_t)i]) > 0.01f) {
+                        if (i - lastAbove > 1500) on->push_back(i);
+                        lastAbove = i;
+                    }
+            }
+            return x;
+        };
+        en.prepare(48000.0f);
+        en.patterns[0].clear();
+        en.patterns[0].setTrack(I_KICK, "x...x...x...x...");
+        en.setParam(P_KICK_DECAY, 0.05f);
+        en.live.mute = 1u << I_KICK;
+        std::vector<int> m;
+        bar(187, 0.0, &m);
+        CHECK(m.empty(), "a muted kick played (%zu hits)", m.size());
+        en.live.mute = 0;
+
+        /* roll the kick in 1/8: 8 hits a bar, its own quarters resting */
+        en.prepare(48000.0f);
+        en.setParam(P_KICK_DECAY, 0.05f);
+        en.live.roll = 1u << I_KICK;
+        en.live.rollBeats = 0.5f;
+        std::vector<int> r;
+        bar(187, 0.0, &r);
+        CHECK(r.size() == 8, "roll: %zu hits in a bar, want 8", r.size());
+        Transport stopped;
+        stopped.bpm = 120.0;
+        std::vector<float> y(48000);
+        en.prepare(48000.0f);
+        en.setParam(P_KICK_DECAY, 0.05f);
+        en.live.roll = 1u << I_KICK;
+        en.live.rollBeats = 0.5f;
+        for (int i = 0; i < 48000; i += 500) en.process(y.data() + i, nullptr, 500, stopped);
+        int hits = 0, last = -100000;
+        for (int i = 0; i < 48000; ++i) if (std::fabs(y[(size_t)i]) > 0.01f) { if (i - last > 1500) ++hits; last = i; }
+        CHECK(hits == 4, "roll while stopped: %d hits in a second, want 4", hits);
+        en.live.roll = 0;
+
+        /* the looper: one beat long from the downbeat: the kick on each beat, the snare on 2 never */
+        en.prepare(48000.0f);
+        en.patterns[0].clear();
+        en.patterns[0].setTrack(I_KICK, "x...............");
+        en.patterns[0].setTrack(I_SN1, "....x...........");
+        en.setParam(P_KICK_DECAY, 0.05f);
+        en.setParam(P_SN1_DECAY, 0.0f);
+        en.live.loop = true;
+        en.live.loopBeats = 1.0f;
+        std::vector<int> lp;
+        bar(187, 0.0, &lp);
+        CHECK(lp.size() == 4, "looper: %zu hits in a bar, want 4 (the downbeat looped)", lp.size());
+        en.live.loop = false;
+
+        /* the song: A01 then A02 (empty) then A01 ... - a kick only every other bar */
+        en.prepare(48000.0f);
+        en.patterns[0].clear();
+        en.patterns[0].setTrack(I_KICK, "x...............");
+        en.patterns[1].clear();
+        en.setParam(P_KICK_DECAY, 0.05f);
+        en.live.songOn = true;
+        en.live.song[0] = 0;
+        en.live.song[1] = 1;
+        en.live.songLen = 2;
+        std::vector<int> sg;
+        bar(750, 0.0, &sg);
+        CHECK(sg.size() == 2, "song: %zu downbeats in four bars, want 2", sg.size());
+        en.live.songOn = false;
+        en.live.songLen = 0;
+
+        /* at end off: the new pattern at once */
+        en.prepare(48000.0f);
+        loadFactoryPatterns(en.patterns);
+        en.live.atEnd = false;
+        Transport t2;
+        t2.playing = true;
+        std::vector<float> z(512);
+        en.process(z.data(), nullptr, 512, t2);
+        en.setParam(P_PATTERN, 3.0f / 63.0f);
+        t2.ppq += 512 * (120.0 / 60.0 / 48000.0);
+        en.process(z.data(), nullptr, 512, t2);
+        CHECK(en.activePattern() == 3, "at end off: still on %d", en.activePattern());
+        en.live.atEnd = true;
+
+        /* recording: a hit a little late lands on its step (quantized) or keeps its timing (shift) */
+        en.prepare(48000.0f);
+        en.patterns[0].clear();
+        Transport t3;
+        t3.playing = true;
+        en.process(z.data(), nullptr, 512, t3);
+        Hit hh;
+        hh.accent = true;
+        CHECK(en.record(I_SN2, hh, 1.06, true), "record refused");
+        CHECK(en.patterns[0].s[I_SN2][4].f == (S_ON | S_ACC) && en.patterns[0].s[I_SN2][4].shift == 0, "quantized record");
+        en.record(I_FM, Hit(), 1.06, false);
+        CHECK(en.patterns[0].s[I_FM][4].shift == 24, "unquantized record: shift %d", en.patterns[0].s[I_FM][4].shift);
+
+        /* a track's own randomness: that track varies, the others not */
+        en.prepare(48000.0f);
+        en.patterns[0].clear();
+        en.patterns[0].setTrack(I_KICK, "xxxxxxxxxxxxxxxx");
+        en.patterns[0].trackRandom[I_KICK] = 100;
+        std::vector<int> rk;
+        en.setParam(P_KICK_DECAY, 0.0f);
+        bar(375, 0.0, &rk);
+        CHECK(rk.size() > 8 && rk.size() < 30, "track random: %zu kicks of 32", rk.size());
+    }
+
     if (fails) { std::printf("%d failed\n", fails); return 1; }
     std::printf("all engine tests passed\n");
     return 0;

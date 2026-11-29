@@ -50,6 +50,12 @@ struct Panel::Knob : juce::Component
     bool endless;
     juce::Image cache;
     float cacheAngle = -100.0f, cacheScale = 0.0f;
+    /* another value in its place for a while (CURRENT TRACK: the track's swing; SHIFT: a step's timing) */
+    std::function<bool()> ovOn;
+    std::function<float()> ovGet;
+    std::function<void(float)> ovSet;
+    float ovShown = -1.0f;
+    bool ovDrag = false;
 
     Knob(DrumfruitProcessor &p, int paramIndex, float cx, float cy, float dia, KnobStyle st, uint32_t sd, bool endlessTurns = false)
         : proc(p), param(p.param(paramIndex)), d(dia), style(st), seed(sd), endless(endlessTurns)
@@ -70,7 +76,18 @@ struct Panel::Knob : juce::Component
     float angle() const
     {
         /* the endless encoders: three turns over the range; the others: +-150 degrees */
-        return endless ? value * 6.2831853f * 3.0f : (value * 2.0f - 1.0f) * KNOB_ARC;
+        float v = shown();
+        return endless ? v * 6.2831853f * 3.0f : (v * 2.0f - 1.0f) * KNOB_ARC;
+    }
+    bool overridden() const { return ovOn && ovOn(); }
+    float shown() const { return overridden() ? ovGet() : value; }
+    void refresh()
+    {
+        float v = shown();
+        if (std::fabs(v - ovShown) > 1e-4f) {
+            ovShown = v;
+            repaint();
+        }
     }
     void paint(juce::Graphics &g) override
     {
@@ -101,9 +118,11 @@ struct Panel::Knob : juce::Component
                         menu->showNativeMenu(ed->getMouseXYRelative());
             return;
         }
-        dragStart = value;
+        ovDrag = overridden();
+        dragStart = shown();
         dragY = e.getScreenY();
-        att->beginGesture();
+        if (!ovDrag)
+            att->beginGesture();
     }
     void mouseDrag(const juce::MouseEvent &e) override
     {
@@ -111,22 +130,36 @@ struct Panel::Knob : juce::Component
             return;
         float range = e.mods.isShiftDown() ? 900.0f : 220.0f;
         float v = juce::jlimit(0.0f, 1.0f, dragStart + (float)(dragY - e.getScreenY()) / range);
-        att->setValueAsPartOfGesture(param->convertFrom0to1(v));
+        if (ovDrag) {
+            ovSet(v);
+            refresh();
+        } else
+            att->setValueAsPartOfGesture(param->convertFrom0to1(v));
     }
     void mouseUp(const juce::MouseEvent &e) override
     {
-        if (!e.mods.isPopupMenu())
+        if (!e.mods.isPopupMenu() && !ovDrag)
             att->endGesture();
+        ovDrag = false;
     }
     void mouseDoubleClick(const juce::MouseEvent &e) override
     {
-        if (!e.mods.isPopupMenu())
+        if (e.mods.isPopupMenu())
+            return;
+        if (overridden()) {
+            ovSet(0.0f);
+            refresh();
+        } else
             att->setValueAsCompleteGesture(param->convertFrom0to1(param->getDefaultValue()));
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override
     {
-        float v = juce::jlimit(0.0f, 1.0f, value + w.deltaY * 0.05f);
-        att->setValueAsCompleteGesture(param->convertFrom0to1(v));
+        float v = juce::jlimit(0.0f, 1.0f, shown() + w.deltaY * 0.05f);
+        if (overridden()) {
+            ovSet(v);
+            refresh();
+        } else
+            att->setValueAsCompleteGesture(param->convertFrom0to1(v));
     }
 };
 
@@ -278,6 +311,7 @@ struct Panel::Led : juce::Component
 {
     juce::Colour colour;
     std::function<bool()> on;
+    std::function<juce::Colour()> colourFn;
     bool state = false;
     Led(float cx, float cy, juce::Colour c) : colour(c) { setBounds((int)(cx - 9), (int)(cy - 9), 18, 18); }
     void paint(juce::Graphics &g) override
@@ -302,10 +336,60 @@ struct Panel::Led : juce::Component
     void update()
     {
         bool s = on && on();
-        if (s != state) {
+        juce::Colour c = colourFn ? colourFn() : colour;
+        if (s != state || c != colour) {
             state = s;
+            colour = c;
             repaint();
         }
+    }
+};
+
+/* ================================================================================== Touch strip === */
+struct Panel::Strip : juce::Component
+{
+    std::function<void(int)> touched;          /* the zone (0..3), -1 let go */
+    int zone = -1;
+    Strip() { setBounds(928, 207, 232, 52); }
+    int zoneAt(float x) const { return juce::jlimit(0, 3, (int)(x / ((float)getWidth() / 4.0f))); }
+    void paint(juce::Graphics &g) override
+    {
+        if (zone < 0)
+            return;
+        /* the finger's zone lit from under the strip */
+        auto r = getLocalBounds().toFloat().withWidth((float)getWidth() / 4.0f).withX((float)zone * (float)getWidth() / 4.0f).reduced(2.0f, 3.0f);
+        g.setColour(juce::Colour(0xffb88cff).withAlpha(0.28f));
+        g.fillRoundedRectangle(r, 2.0f);
+    }
+    void mouseDown(const juce::MouseEvent &e) override
+    {
+        if (e.mods.isPopupMenu())
+            return;
+        zone = zoneAt(e.position.x);
+        repaint();
+        if (touched)
+            touched(zone);
+    }
+    void mouseDrag(const juce::MouseEvent &e) override
+    {
+        if (e.mods.isPopupMenu() || zone < 0)
+            return;
+        int z = zoneAt(e.position.x);
+        if (z != zone) {
+            zone = z;
+            repaint();
+            if (touched)
+                touched(zone);
+        }
+    }
+    void mouseUp(const juce::MouseEvent &e) override
+    {
+        if (e.mods.isPopupMenu())
+            return;
+        zone = -1;
+        repaint();
+        if (touched)
+            touched(-1);
     }
 };
 
@@ -413,90 +497,287 @@ int Panel::padInstrument(int pad) const
     }
 }
 
+int Panel::shownPattern() const
+{
+    /* SONG playing: the pattern the song is on; else the one chosen */
+    if (proc.uiMode.load() == DrumfruitProcessor::M_SONG && proc.stepNow.load() >= 0)
+        return proc.patternNow.load();
+    return stepOf(P_PATTERN, proc.param(P_PATTERN)->getValue());
+}
+
+void Panel::setPatternParam(int n)
+{
+    auto *pp = proc.param(P_PATTERN);
+    pp->beginChangeGesture();
+    pp->setValueNotifyingHost(pp->convertTo0to1((float)juce::jlimit(0, NPATTERN - 1, n)));
+    pp->endChangeGesture();
+}
+
+void Panel::editPattern(int index, const std::function<void(Pattern &)> &f)
+{
+    Pattern p = proc.patternCopy(index);
+    f(p);
+    proc.setPattern(index, p);
+}
+
+void Panel::tap()
+{
+    /* TAP TEMPO: the mean of the last taps (a pause of 2 s starts again) */
+    double now = juce::Time::getMillisecondCounterHiRes();
+    if (!taps.empty() && now - taps.back() > 2000.0)
+        taps.clear();
+    taps.push_back(now);
+    if (taps.size() > 5)
+        taps.erase(taps.begin());
+    if (taps.size() >= 3) {
+        double bpm = 60000.0 * (double)(taps.size() - 1) / (taps.back() - taps.front());
+        auto *pp = proc.param(P_TEMPO);
+        pp->beginChangeGesture();
+        pp->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, (float)((bpm - 30.0) / 270.0)));
+        pp->endChangeGesture();
+    }
+}
+
+void Panel::stripTouched(int zone)
+{
+    /* STEP mode with a step chosen: the strip sets its repeats (1..4); else it rolls or loops */
+    if (zone >= 0 && proc.uiMode.load() == DrumfruitProcessor::M_STEP && selStep >= 0) {
+        int pat = shownPattern(), inst = proc.selInst.load(), s = selStep;
+        editPattern(pat, [&](Pattern &p) { p.s[inst][s].rep = (uint8_t)(zone + 1); });
+        proc.stripRolls = false;
+        proc.stripZone = zone;
+        return;
+    }
+    proc.stripRolls = true;
+    proc.stripZone = zone;
+}
+
 void Panel::padPressed(int pad)
 {
     int inst = padInstrument(pad);
-    if (shiftHeld) {
-        proc.selInst = inst;          /* (Shift + pad: select it without playing it) */
+    const int pat = shownPattern();
+    if (armed == ARM_ERASE) {
+        /* ERASE + a pad: that instrument's events in this pattern */
+        editPattern(pat, [&](Pattern &p) {
+            for (auto &s : p.s[inst])
+                s = Step();
+        });
+        armed = ARM_NONE;
+        proc.selInst = inst;
+        return;
+    }
+    if (armed == ARM_COPY) {
+        /* COPY + a pad, then another: the first one's events onto the second's */
+        if (copyFrom < 0) {
+            copyFrom = inst;
+            return;
+        }
+        int from = copyFrom;
+        editPattern(pat, [&](Pattern &p) {
+            for (int s = 0; s < MAXSTEP; ++s) {
+                p.s[inst][s] = p.s[from][s];
+                if (!hasColor(inst))
+                    p.s[inst][s].f &= (uint8_t)~S_COL;
+            }
+            p.trackLen[inst] = p.trackLen[from];
+        });
+        armed = ARM_NONE;
+        copyFrom = -1;
+        proc.selInst = inst;
+        return;
+    }
+    if (proc.muteOn.load() || proc.soloOn.load()) {
+        /* MUTE or SOLO lit: the pads put their instruments into the group (and out again) */
+        auto &mask = proc.soloOn.load() ? proc.soloMask : proc.muteMask;
+        mask = mask.load() ^ (1u << inst);
         return;
     }
     proc.selInst = inst;
+    selStep = -1;
+    if (shiftHeld) {
+        shiftHeld = false;            /* (Shift + pad: select it without playing it) */
+        return;
+    }
     bool acc = proc.uiMode.load() == DrumfruitProcessor::M_ACCNT;
     proc.pad(inst, 1.0f, acc, colorHeld && hasColor(inst));
 }
 
 void Panel::stepPressed(int i)
 {
-    int mode = proc.uiMode.load();
-    auto *pp = proc.param(P_PATTERN);
-    int pat = stepOf(P_PATTERN, pp->getValue());
-    auto setPattern = [&](int n) {
-        pp->beginChangeGesture();
-        pp->setValueNotifyingHost(pp->convertTo0to1((float)juce::jlimit(0, NPATTERN - 1, n)));
-        pp->endChangeGesture();
+    using M = DrumfruitProcessor;
+    const int mode = proc.uiMode.load();
+    const int pat = shownPattern();
+    const int inst = proc.selInst.load();
+    auto flash = [&](int s) {
+        flashStep = s;
+        flashUntil = juce::Time::getMillisecondCounter() + 700;
     };
-    if (mode == DrumfruitProcessor::M_BANK) {
-        if (i < 4)
-            setPattern(i * 16 + pat % 16);
+    if (shiftHeld) {
+        /* the Shift functions: 1..5 the time division, 9 roller / looper, 14 at end, 16 polyrhythm */
+        shiftHeld = false;
+        auto *pp = proc.param(P_DIV);
+        if (i < NDIV) {
+            pp->beginChangeGesture();
+            pp->setValueNotifyingHost((float)i / (float)(NDIV - 1));
+            pp->endChangeGesture();
+        } else if (i == 8)
+            proc.rollerMode = !proc.rollerMode.load();
+        else if (i == 13)
+            proc.atEnd = !proc.atEnd.load();
+        else if (i == 15)
+            editPattern(pat, [](Pattern &p) {
+                p.poly = !p.poly;
+                if (p.poly)
+                    for (auto &l : p.trackLen)
+                        l = p.length;
+            });
         return;
     }
-    if (mode == DrumfruitProcessor::M_PTRN || mode == DrumfruitProcessor::M_SONG) {
-        setPattern(pat / 16 * 16 + i);
+    if (armed != ARM_NONE && armKind != 0) {
+        /* ERASE / COPY with PTRN or BANK: the step picks the pattern or the bank */
+        if (armKind == 1) {
+            int target = pat / 16 * 16 + i;
+            if (armed == ARM_ERASE)
+                editPattern(target, [](Pattern &p) { p.clear(); });
+            else
+                proc.setPattern(target, proc.patternCopy(pat));
+        } else if (i < 4) {
+            for (int k = 0; k < 16; ++k) {
+                if (armed == ARM_ERASE)
+                    editPattern(i * 16 + k, [](Pattern &p) { p.clear(); });
+                else
+                    proc.setPattern(i * 16 + k, proc.patternCopy(pat / 16 * 16 + k));
+            }
+        }
+        flash(i);
+        armed = ARM_NONE;
+        armKind = 0;
+        return;
+    }
+    if (lastStepArmed) {
+        /* LAST STEP + a step: the pattern ends there (with polyrhythm: the selected track) */
+        int len = proc.page.load() * 16 + i + 1;
+        editPattern(pat, [&](Pattern &p) {
+            if (p.poly)
+                p.trackLen[inst] = (uint8_t)len;
+            else
+                p.length = (uint8_t)len;
+        });
+        lastStepArmed = false;
+        flash(i);
+        return;
+    }
+    if (mode == M::M_BANK) {
+        if (i < 4)
+            setPatternParam(i * 16 + pat % 16);
+        return;
+    }
+    if (mode == M::M_PTRN) {
+        setPatternParam(pat / 16 * 16 + i);
+        return;
+    }
+    if (mode == M::M_SONG) {
+        /* SONG: each step adds that pattern of the bank to the chain (ERASE + SONG: a new chain) */
+        proc.songAppend(stepOf(P_PATTERN, proc.param(P_PATTERN)->getValue()) / 16 * 16 + i);
+        flash(i);
         return;
     }
     /* STEP and ACCNT: the selected instrument's track */
-    Pattern p = proc.patternCopy(pat);
-    int s = proc.page.load() * 16 + i;
+    const int s = proc.page.load() * 16 + i;
     if (s >= MAXSTEP)
         return;
-    Step &st = p.s[proc.selInst.load()][s];
-    if (mode == DrumfruitProcessor::M_ACCNT) {
-        if (st.f & S_ON)
-            st.f ^= S_ACC;
-        else
-            st.f = S_ON | S_ACC;
-    } else if (colorHeld && hasColor(proc.selInst.load())) {
-        if (st.f & S_ON)
-            st.f ^= S_COL;
-        else
-            st.f = S_ON | S_COL;
-    } else
-        st.f = (st.f & S_ON) ? 0 : S_ON;
-    proc.setPattern(pat, p);
+    if (armed == ARM_ERASE) {
+        editPattern(pat, [&](Pattern &p) { p.s[inst][s] = Step(); });
+        armed = ARM_NONE;
+        return;
+    }
+    editPattern(pat, [&](Pattern &p) {
+        Step &st = p.s[inst][s];
+        if (mode == M::M_ACCNT) {
+            if (st.f & S_ON)
+                st.f ^= S_ACC;
+            else
+                st.f = S_ON | S_ACC;
+        } else if (colorHeld && hasColor(inst)) {
+            if (st.f & S_ON)
+                st.f ^= S_COL;
+            else
+                st.f = S_ON | S_COL;
+        } else if (st.f & S_ON) {
+            /* a lit step: the first click chooses it (its repeats, its shift), the second clears it */
+            if (selStep == s) {
+                st = Step();
+                selStep = -1;
+                return;
+            }
+        } else
+            st.f = S_ON;
+        selStep = (st.f & S_ON) ? s : -1;
+    });
 }
 
 float Panel::stepLit(int i) const
 {
-    int mode = proc.uiMode.load();
-    int pat = stepOf(P_PATTERN, proc.param(P_PATTERN)->getValue());
-    if (mode == DrumfruitProcessor::M_BANK)
+    using M = DrumfruitProcessor;
+    const juce::uint32 ms = juce::Time::getMillisecondCounter();
+    const bool blink = (ms / 180) % 2 == 0;
+    if (flashStep == i && ms < flashUntil)
+        return blink ? 1.0f : 0.15f;
+    const int mode = proc.uiMode.load();
+    const int pat = shownPattern();
+    if (shiftHeld) {
+        int div = stepOf(P_DIV, proc.param(P_DIV)->getValue());
+        bool on = i == div || (i == 8 && proc.rollerMode.load()) || (i == 13 && proc.atEnd.load()) || i == 14 || (i == 15 && snap.poly);
+        return on ? 0.85f : 0.0f;
+    }
+    if (armed != ARM_NONE && armKind == 2)
+        return i < 4 ? (blink ? 0.8f : 0.3f) : 0.0f;
+    if (armed != ARM_NONE && armKind == 1)
+        return i == pat % 16 ? (blink ? 0.9f : 0.2f) : 0.3f;
+    if (lastStepArmed) {
+        int s = proc.page.load() * 16 + i, len = snap.poly ? snap.trackLen[proc.selInst.load()] : snap.length;
+        return s == len - 1 ? 1.0f : (s < len ? 0.18f : 0.0f);
+    }
+    if (mode == M::M_BANK)
         return i == pat / 16 ? 1.0f : 0.0f;
-    if (mode == DrumfruitProcessor::M_PTRN || mode == DrumfruitProcessor::M_SONG)
+    if (mode == M::M_PTRN)
         return i == pat % 16 ? 1.0f : 0.0f;
-    int s = proc.page.load() * 16 + i;
-    int now = proc.stepNow.load();
-    if (now == s)
-        return 1.0f;
-    Pattern p = proc.patternCopy(pat);
-    const Step &st = p.s[proc.selInst.load()][s];
-    if (!(st.f & S_ON) || s >= p.length)
+    if (mode == M::M_SONG) {
+        auto song = proc.songCopy();
+        int bank = stepOf(P_PATTERN, proc.param(P_PATTERN)->getValue()) / 16;
+        for (int x : song)
+            if (x == bank * 16 + i)
+                return x == pat && proc.stepNow.load() >= 0 ? 1.0f : 0.5f;
         return 0.0f;
-    if (mode == DrumfruitProcessor::M_ACCNT)
+    }
+    const int s = proc.page.load() * 16 + i;
+    if (proc.stepNow.load() == s)
+        return 1.0f;
+    const Step &st = snap.s[proc.selInst.load()][s];
+    const int len = snap.lengthOf(proc.selInst.load());
+    if (!(st.f & S_ON) || s >= len)
+        return 0.0f;
+    if (s == selStep)
+        return blink ? 1.0f : 0.55f;
+    if (mode == M::M_ACCNT)
         return (st.f & S_ACC) ? 0.9f : 0.25f;
     return 0.85f;
 }
 
 juce::Colour Panel::stepColour(int i) const
 {
-    int mode = proc.uiMode.load();
-    if (mode == DrumfruitProcessor::M_BANK || mode == DrumfruitProcessor::M_PTRN || mode == DrumfruitProcessor::M_SONG)
+    using M = DrumfruitProcessor;
+    const int mode = proc.uiMode.load();
+    if (shiftHeld || lastStepArmed)
+        return BLUE.brighter(0.4f);
+    if (armed != ARM_NONE && armKind != 0)
+        return armed == ARM_ERASE ? RED : WHITE_LIT;
+    if (mode == M::M_BANK || mode == M::M_PTRN || mode == M::M_SONG)
         return PINK;
-    int s = proc.page.load() * 16 + i;
+    const int s = proc.page.load() * 16 + i;
     if (proc.stepNow.load() == s)
         return RED;
-    int pat = stepOf(P_PATTERN, proc.param(P_PATTERN)->getValue());
-    Pattern p = proc.patternCopy(pat);
-    const Step &st = p.s[proc.selInst.load()][s];
+    const Step &st = snap.s[proc.selInst.load()][s];
     if (st.f & S_COL)
         return ORANGE;
     if (st.f & S_ACC)
@@ -541,48 +822,168 @@ void Panel::build()
     knob(P_MASTER, 1107, 98, 54.0f, KS_BLACK_POINTER);
     /* the encoders: tempo, swing, random */
     knob(P_TEMPO, 157, 216, 50.0f, KS_ENCODER, true);
-    knob(P_SWING, 598, 214, 46.0f, KS_ENCODER, true);
-    knob(P_RANDOM, 777, 214, 46.0f, KS_ENCODER, true);
+    auto *swingK = knob(P_SWING, 598, 214, 46.0f, KS_ENCODER, true);
+    auto *randK = knob(P_RANDOM, 777, 214, 46.0f, KS_ENCODER, true);
+    /* Shift + SWING: the selected step's timing (-50 .. +50 %); CURRENT TRACK: the track's own swing / random */
+    swingK->ovOn = [this] { return (shiftHeld && selStep >= 0) || ctSwing; };
+    swingK->ovGet = [this] {
+        int inst = proc.selInst.load();
+        if (shiftHeld && selStep >= 0)
+            return (snap.s[inst][selStep].shift + 50) / 100.0f;
+        int sw = snap.trackSwing[inst];
+        return sw ? (sw - 50) / 25.0f : 0.0f;
+    };
+    swingK->ovSet = [this](float v) {
+        int inst = proc.selInst.load(), s = selStep;
+        bool shiftStep = shiftHeld && s >= 0;
+        editPattern(shownPattern(), [&](Pattern &p) {
+            if (shiftStep)
+                p.s[inst][s].shift = (int8_t)juce::jlimit(-50, 50, (int)std::lround(v * 100.0f) - 50);
+            else
+                p.trackSwing[inst] = v < 0.01f ? (uint8_t)0 : (uint8_t)juce::jlimit(50, 75, 50 + (int)std::lround(v * 25.0f));
+        });
+        snap = proc.patternCopy(shownPattern());
+    };
+    randK->ovOn = [this] { return ctRandom; };
+    randK->ovGet = [this] { return snap.trackRandom[proc.selInst.load()] / 100.0f; };
+    randK->ovSet = [this](float v) {
+        int inst = proc.selInst.load();
+        editPattern(shownPattern(), [&](Pattern &p) { p.trackRandom[inst] = (uint8_t)juce::jlimit(0, 100, (int)std::lround(v * 100.0f)); });
+        snap = proc.patternCopy(shownPattern());
+    };
 
     /* the transport and the buttons above the steps */
     auto btn = [&](float x, float y, float w, float h, const juce::String &l, bool dark = false) {
         return add<Btn>(x, y, w, h, l, sd++, false, dark);
     };
+    using A = juce::uint32;
+    auto blinkOn = [] { return (juce::Time::getMillisecondCounter() / 180) % 2 == 0; };
+    auto toggleParam = [this](int p) {
+        auto *pp = proc.param(p);
+        pp->beginChangeGesture();
+        pp->setValueNotifyingHost(pp->getValue() >= 0.5f ? 0.0f : 1.0f);
+        pp->endChangeGesture();
+    };
+    /* the transport: REC (Shift + REC: unquantized), STOP, PLAY/PAUSE, SYNC (to the DAW's transport) */
     auto *rec = btn(287, 100, 56, 54, "");
     rec->icon = 1;
-    rec->litColour = [] { return RED; };
-    rec->lit = [] { return 0.55f; };
+    rec->litColour = [this] { return proc.unquantized.load() ? BLUE.brighter(0.3f) : RED; };
+    rec->lit = [this, blinkOn] {
+        if (shiftHeld)
+            return proc.unquantized.load() ? 0.9f : 0.2f;
+        return proc.recording.load() ? (proc.stepNow.load() >= 0 || blinkOn() ? 1.0f : 0.5f) : 0.2f;
+    };
+    rec->onDown = [this] {
+        if (shiftHeld) {
+            proc.unquantized = !proc.unquantized.load();
+            shiftHeld = false;
+        } else
+            proc.recording = !proc.recording.load();
+    };
     auto *stop = btn(364, 100, 56, 54, "");
     stop->icon = 2;
     stop->litColour = [] { return WHITE_LIT; };
     stop->lit = [this] { return proc.internalPlaying() || proc.hostPlaying.load() ? 0.25f : 0.9f; };
-    stop->onDown = [this] { proc.setInternalPlay(false); };
+    stop->onDown = [this] {
+        proc.setInternalPlay(false);
+        proc.recording = false;
+    };
     auto *play = btn(446, 100, 64, 54, "");
     play->icon = 3;
     play->litColour = [] { return GREEN; };
     play->lit = [this] { return proc.internalPlaying() || proc.hostPlaying.load() ? 1.0f : 0.3f; };
     play->onDown = [this] { proc.setInternalPlay(!proc.internalPlaying()); };
-    btn(549, 100, 56, 28, "Sync");
-    btn(679, 85, 54, 28, "Erase");
+    auto *sync = btn(549, 100, 56, 28, "Sync");
+    sync->litColour = [] { return WHITE_LIT; };
+    sync->lit = [this] { return proc.followHost.load() ? 0.6f : 0.0f; };
+    sync->onDown = [this] { proc.followHost = !proc.followHost.load(); };
+    /* ERASE, COPY (armed: blinking), SAVE (Shift + SAVE: the bank), LAST STEP; << >> the pages (Shift + <<: the
+     * view follows the playing page; Shift + >>: EXTEND, the pattern doubled) */
+    auto *erase = btn(679, 85, 54, 28, "Erase");
+    erase->litColour = [] { return RED; };
+    erase->lit = [this, blinkOn] { return armed == ARM_ERASE ? (blinkOn() ? 0.9f : 0.35f) : 0.0f; };
+    erase->onDown = [this] {
+        if (proc.uiMode.load() == DrumfruitProcessor::M_SONG && armed != ARM_ERASE) {
+            proc.songClear();                /* (ERASE in SONG: a new chain) */
+            return;
+        }
+        armed = armed == ARM_ERASE ? ARM_NONE : ARM_ERASE;
+        armKind = 0;
+        copyFrom = -1;
+    };
+    auto *copy = btn(679, 138, 54, 28, "Copy");
+    copy->litColour = [] { return WHITE_LIT; };
+    copy->lit = [this, blinkOn] { return armed == ARM_COPY ? (blinkOn() ? 0.9f : 0.35f) : 0.0f; };
+    copy->onDown = [this] {
+        armed = armed == ARM_COPY ? ARM_NONE : ARM_COPY;
+        armKind = 0;
+        copyFrom = -1;
+    };
+    auto *save = btn(761, 138, 54, 28, "Save", true);
+    save->litColour = [] { return WHITE_LIT; };
+    save->lit = [this] { return juce::Time::getMillisecondCounter() < flashUntil && flashStep == -2 ? 0.9f : 0.0f; };
+    save->onDown = [this] {
+        int pat = stepOf(P_PATTERN, proc.param(P_PATTERN)->getValue());
+        if (shiftHeld) {
+            proc.saveBank(pat / 16);
+            shiftHeld = false;
+        } else
+            proc.savePattern(pat);
+        flashStep = -2;
+        flashUntil = juce::Time::getMillisecondCounter() + 600;
+    };
+    auto *last = btn(835, 138, 54, 28, "Last Step");
+    last->litColour = [] { return BLUE.brighter(0.4f); };
+    last->lit = [this] { return lastStepArmed ? 0.85f : 0.0f; };
+    last->onDown = [this] { lastStepArmed = !lastStepArmed; };
     auto *prev = btn(761, 85, 54, 28, "<<");
-    prev->onDown = [this] { proc.page = juce::jmax(0, proc.page.load() - 1); };
+    prev->litColour = [] { return WHITE_LIT; };
+    prev->lit = [this] { return proc.followPage.load() ? 0.6f : 0.0f; };
+    prev->onDown = [this] {
+        if (shiftHeld) {
+            proc.followPage = !proc.followPage.load();
+            shiftHeld = false;
+        } else {
+            proc.followPage = false;
+            proc.page = juce::jmax(0, proc.page.load() - 1);
+        }
+    };
     auto *next = btn(835, 85, 54, 28, ">>");
-    next->onDown = [this] { proc.page = juce::jmin(3, proc.page.load() + 1); };
-    btn(679, 138, 54, 28, "Copy");
-    btn(761, 138, 54, 28, "Save", true);
-    btn(835, 138, 54, 28, "Last Step");
+    next->litColour = [] { return WHITE_LIT; };
+    next->lit = [this] { return proc.followPage.load() ? 0.6f : 0.0f; };
+    next->onDown = [this] {
+        if (shiftHeld) {
+            /* EXTEND: the pattern's steps copied after it, its length doubled (up to 64) */
+            shiftHeld = false;
+            editPattern(shownPattern(), [](Pattern &p) {
+                int len = p.length;
+                if (len * 2 > MAXSTEP)
+                    return;
+                for (int t = 0; t < NINST; ++t)
+                    for (int s = 0; s < len; ++s)
+                        p.s[t][s + len] = p.s[t][s];
+                p.length = (uint8_t)(len * 2);
+            });
+            return;
+        }
+        proc.followPage = false;
+        proc.page = juce::jmin(3, proc.page.load() + 1);
+    };
     auto *on = add<Btn>(1026.0f, 98.0f, 34.0f, 34.0f, "", sd++, true, false, ORANGE);
     on->litColour = [] { return juce::Colour(0xffff5a2a); };
     on->lit = [this] { return proc.param(P_DIST_ON)->getValue() >= 0.5f ? 0.9f : 0.0f; };
-    on->onDown = [this] {
-        auto *pp = proc.param(P_DIST_ON);
-        pp->beginChangeGesture();
-        pp->setValueNotifyingHost(pp->getValue() >= 0.5f ? 0.0f : 1.0f);
-        pp->endChangeGesture();
-    };
+    on->onDown = [toggleParam] { toggleParam(P_DIST_ON); };
     /* rate / tap */
-    btn(157, 316, 50, 32, "Tap\nTempo");
-    /* the modes */
+    auto *tapB = btn(157, 316, 50, 32, "Tap\nTempo");
+    tapB->litColour = [] { return WHITE_LIT; };
+    tapB->lit = [this] {
+        /* it blinks with the beat */
+        double bpm = bpmOf(proc.param(P_TEMPO)->getValue());
+        double ph = std::fmod(juce::Time::getMillisecondCounterHiRes() / 60000.0 * bpm, 1.0);
+        return ph < 0.12 ? 0.7f : 0.0f;
+    };
+    tapB->onDown = [this] { tap(); };
+    /* the modes; Shift + SONG: REVERT (the pattern as last saved); ERASE / COPY + PTRN or BANK: then a step */
     struct ModeDef {
         const char *name;
         float x;
@@ -593,12 +994,36 @@ void Panel::build()
         auto *b = btn(md.x, 238, 46, 40, md.name);
         int mode = md.mode;
         b->litColour = [] { return PINK; };
-        b->lit = [this, mode] { return proc.uiMode.load() == mode ? 0.85f : 0.0f; };
-        b->onDown = [this, mode] { proc.uiMode = mode; };
+        b->lit = [this, mode, blinkOn] {
+            if (armed != ARM_NONE && ((armKind == 1 && mode == M::M_PTRN) || (armKind == 2 && mode == M::M_BANK)))
+                return blinkOn() ? 0.9f : 0.3f;
+            return proc.uiMode.load() == mode ? 0.85f : 0.0f;
+        };
+        b->onDown = [this, mode] {
+            if (shiftHeld && mode == M::M_SONG) {
+                proc.revertPattern(stepOf(P_PATTERN, proc.param(P_PATTERN)->getValue()));
+                shiftHeld = false;
+                flashStep = -2;
+                flashUntil = juce::Time::getMillisecondCounter() + 600;
+                return;
+            }
+            if (armed != ARM_NONE && (mode == M::M_PTRN || mode == M::M_BANK)) {
+                armKind = mode == M::M_PTRN ? 1 : 2;
+                return;
+            }
+            proc.uiMode = mode;
+            selStep = -1;
+        };
     }
-    /* current track (swing, random) */
-    add<Btn>(681.0f, 214.0f, 22.0f, 22.0f, "", sd++, true);
-    add<Btn>(858.0f, 214.0f, 22.0f, 22.0f, "", sd++, true);
+    /* CURRENT TRACK: swing and random for the selected instrument's track alone */
+    auto *cts = add<Btn>(681.0f, 214.0f, 22.0f, 22.0f, "", sd++, true);
+    cts->litColour = [] { return WHITE_LIT; };
+    cts->lit = [this] { return ctSwing ? 0.85f : 0.0f; };
+    cts->onDown = [this] { ctSwing = !ctSwing; };
+    auto *ctr = add<Btn>(858.0f, 214.0f, 22.0f, 22.0f, "", sd++, true);
+    ctr->litColour = [] { return WHITE_LIT; };
+    ctr->lit = [this] { return ctRandom ? 0.85f : 0.0f; };
+    ctr->onDown = [this] { ctRandom = !ctRandom; };
     /* the 16 steps */
     for (int i = 0; i < 16; i++) {
         juce::String l = i < 4 ? juce::String::charToString((juce::juce_wchar)('A' + i)) + "\n" + juce::String(i + 1) : juce::String(i + 1);
@@ -612,24 +1037,54 @@ void Panel::build()
     auto *mOn = btn(160, 554, 50, 26, "On");
     mOn->litColour = [] { return WHITE_LIT; };
     mOn->lit = [this] { return proc.param(P_METRO_ON)->getValue() >= 0.5f ? 0.8f : 0.0f; };
-    mOn->onDown = [this] {
-        auto *pp = proc.param(P_METRO_ON);
-        pp->beginChangeGesture();
-        pp->setValueNotifyingHost(pp->getValue() >= 0.5f ? 0.0f : 1.0f);
-        pp->endChangeGesture();
-    };
+    mOn->onDown = [toggleParam] { toggleParam(P_METRO_ON); };
     knob(P_METRO_VOL, 160, 470);
-    btn(160, 618, 50, 26, "Mute");
-    btn(160, 680, 50, 26, "Solo");
+    /* MUTE / SOLO: lit, the group is on (and the pads edit it); Shift + MUTE / SOLO: the group cleared */
+    auto *mute = btn(160, 618, 50, 26, "Mute");
+    mute->litColour = [] { return RED; };
+    mute->lit = [this] { return proc.muteOn.load() ? 0.85f : (proc.muteMask.load() ? 0.15f : 0.0f); };
+    mute->onDown = [this] {
+        if (shiftHeld) {
+            proc.muteMask = 0;
+            shiftHeld = false;
+            return;
+        }
+        proc.muteOn = !proc.muteOn.load();
+        proc.soloOn = false;
+    };
+    auto *solo = btn(160, 680, 50, 26, "Solo");
+    solo->litColour = [] { return GREEN; };
+    solo->lit = [this] { return proc.soloOn.load() ? 0.85f : (proc.soloMask.load() ? 0.15f : 0.0f); };
+    solo->onDown = [this] {
+        if (shiftHeld) {
+            proc.soloMask = 0;
+            shiftHeld = false;
+            return;
+        }
+        proc.soloOn = !proc.soloOn.load();
+        proc.muteOn = false;
+    };
+    /* SHIFT: a click latches it until its function is used (or clicked again); COLOR: held, or latched with Shift */
     auto *shift = add<Btn>(160.0f, 757.0f, 38.0f, 38.0f, "Shift", sd++, true, true, juce::Colour(0xff3d8fe0));
-    shift->onDown = [this] { shiftHeld = true; };
-    shift->onUp = [this] { shiftHeld = false; };
+    shift->litColour = [] { return juce::Colour(0xff3d8fe0); };
+    shift->lit = [this] { return shiftHeld ? 0.8f : 0.0f; };
+    shift->onDown = [this] { shiftHeld = !shiftHeld; };
     auto *color = btn(160, 826, 50, 26, "Color", true);
     color->textColour = ORANGE.brighter(0.2f);
     color->litColour = [] { return ORANGE; };
     color->lit = [this] { return colorHeld ? 0.8f : 0.0f; };
-    color->onDown = [this] { colorHeld = true; };
-    color->onUp = [this] { colorHeld = false; };
+    color->onDown = [this] {
+        if (shiftHeld) {
+            colorHeld = !colorHeld;
+            shiftHeld = false;
+            colorLatched = colorHeld;
+        } else
+            colorHeld = true;
+    };
+    color->onUp = [this] {
+        if (!colorLatched)
+            colorHeld = false;
+    };
     /* TYPE: which tom, cymbal or cowbell */
     auto *tt = btn(641, 500, 50, 26, "Type");
     tt->onDown = [this] { proc.tomType = 1 - proc.tomType.load(); };
@@ -642,24 +1097,41 @@ void Panel::build()
         auto *l = add<Led>(x, y, c);
         l->on = std::move(f);
         leds.push_back(l);
+        return l;
     };
     const juce::Colour LW(0xfff4f8ff), LR(0xffff4040), LO(0xffff8a2a);
     led(616, 438, LW, [this] { return proc.tomType.load() == 0; });
     led(616, 462, LW, [this] { return proc.tomType.load() == 1; });
     led(736, 438, LW, [this] { return proc.cymType.load() == 0; });
     led(736, 462, LW, [this] { return proc.cymType.load() == 1; });
-    led(512, 50, LW, [] { return true; });                                         /* INT */
-    led(540, 50, LW, [] { return false; });
-    led(568, 50, LW, [] { return false; });
+    /* INT: its own clock; USB: the DAW's; MIDI: a note came in lately; CLK: off */
+    led(512, 50, LW, [this] { return !proc.hostPlaying.load(); });
+    led(540, 50, LW, [this] { return proc.followHost.load() && proc.hostPlaying.load(); });
+    led(568, 50, LW, [this] { return proc.midiSeen.load() > juce::Time::getMillisecondCounter(); });
     led(597, 50, LW, [] { return false; });
     for (int i = 0; i < 4; i++) {
-        led(752.0f + (float)i * 30.0f, 49.0f, i == 0 ? LO : LW, [this, i] {
-            int pat = stepOf(P_PATTERN, proc.param(P_PATTERN)->getValue());
-            Pattern p = proc.patternCopy(pat);
-            return i == proc.page.load() || (p.length > i * 16 && i != proc.page.load() && false);
+        /* the pages: red the one shown, white the one with the last step (both: pink) */
+        auto *l = led(752.0f + (float)i * 30.0f, 49.0f, LW, [this, i] {
+            int len = snap.length;
+            return i == proc.page.load() || i == (len - 1) / 16;
         });
-        led(958.0f + (float)i * 56.5f, 183.0f, LW, [i] { return i == 0; });         /* step repeat */
+        l->colourFn = [this, i, LR, LW] {
+            int len = snap.length;
+            bool shown = i == proc.page.load(), hasLast = i == (len - 1) / 16;
+            return shown && hasLast ? juce::Colour(0xffff8fb0) : shown ? LR : LW;
+        };
+        /* step repeat: the selected step's repeats (or the strip's zone) */
+        led(958.0f + (float)i * 56.5f, 183.0f, LW, [this, i] {
+            if (proc.uiMode.load() == DrumfruitProcessor::M_STEP && selStep >= 0)
+                return snap.s[proc.selInst.load()][selStep].rep == i + 1;
+            return proc.stripZone.load() == i;
+        });
     }
+    {
+        auto *st = add<Strip>();
+        st->touched = [this](int z) { stripTouched(z); };
+    }
+    juce::ignoreUnused(sizeof(A));
     /* the pads */
     const char *PADN[8] = {"Kick", "Snare 1", "Snare 2", "Tom Hi / Low", "Cym / Cow", "Closed Hat", "Open Hat", "FM Drum"};
     const float PADX[8] = {282, 401, 521, 641, 761, 882, 1002, 1122};
@@ -706,6 +1178,14 @@ void Panel::build()
 
 void Panel::poll()
 {
+    snap = proc.patternCopy(shownPattern());
+    if (proc.followPage.load() && proc.stepNow.load() >= 0)
+        proc.page = juce::jlimit(0, 3, proc.stepNow.load() / 16);
+    if (selStep >= snap.lengthOf(proc.selInst.load()))
+        selStep = -1;
+    for (auto *k : knobs)
+        if (k->ovOn)
+            k->refresh();
     for (auto &c : parts)
         if (auto *b = dynamic_cast<Btn *>(c.get()))
             b->update();
@@ -717,7 +1197,14 @@ void Panel::poll()
         float m = proc.meter[padInst[i][0]].load();
         if (padInst[i][1] >= 0)
             m = juce::jmax(m, proc.meter[padInst[i][1]].load());
-        pads[(size_t)i]->setGlow(juce::jlimit(0.0f, 1.0f, m * 5.0f));
+        float gl = juce::jlimit(0.0f, 1.0f, m * 5.0f);
+        if (proc.muteOn.load() || proc.soloOn.load()) {
+            /* MUTE / SOLO lit: the pads of the group glow */
+            uint32_t mask = proc.soloOn.load() ? proc.soloMask.load() : proc.muteMask.load();
+            bool in = ((mask >> padInst[i][0]) & 1u) || (padInst[i][1] >= 0 && ((mask >> padInst[i][1]) & 1u));
+            gl = in ? 1.0f : 0.0f;
+        }
+        pads[(size_t)i]->setGlow(gl);
     }
     display->update();
     float v = proc.param(P_VIBE)->getValue() >= 0.5f ? 1.0f : 0.0f;

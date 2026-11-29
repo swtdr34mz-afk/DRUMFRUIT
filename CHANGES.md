@@ -6,6 +6,13 @@ downloads are built into it, and the website and the Discord post follow.
 
 (No VERSION file yet: the first release comes with the real panel.)
 
+## 0.2.0 (not released)
+- Every button works as on the Impact: Erase, Copy, Save, Revert, Last Step, << >> (follow, Extend), Mute and
+  Solo groups, Tap Tempo, Rec (also unquantized, also rolls), Sync, Current Track (a track's own swing and random),
+  the Shift functions (time division, roller/looper, at end, polyrhythm), step repeat and step shift.
+- The touch strip: roller and looper.
+- Song mode: a chain of patterns.
+
 ## 0.1.0 (not released)
 - The engine: ten analog-style instruments with their Color variants, accent, the output distortion, the master.
 - The sequencer: 64 patterns of up to 64 steps, polyrhythm, swing, randomness, step repeats, the DAW's clock.
