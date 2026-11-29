@@ -15,7 +15,7 @@ juce::String textOf(int p, float v)
     return b;
 }
 
-/* a pattern into a stream and back (the project's state); version 1 */
+/* a pattern into a stream and back (the project's state); version 2 (1: without the tracks' randomness) */
 void writePattern(juce::OutputStream &o, const Pattern &p)
 {
     o.writeByte((char)p.length);
@@ -24,6 +24,7 @@ void writePattern(juce::OutputStream &o, const Pattern &p)
     for (int t = 0; t < NINST; ++t) {
         o.writeByte((char)p.trackLen[t]);
         o.writeByte((char)p.trackSwing[t]);
+        o.writeByte((char)p.trackRandom[t]);
         for (int s = 0; s < MAXSTEP; ++s) {
             o.writeByte((char)p.s[t][s].f);
             o.writeByte((char)p.s[t][s].rep);
@@ -32,7 +33,7 @@ void writePattern(juce::OutputStream &o, const Pattern &p)
     }
 }
 
-bool readPattern(juce::InputStream &in, Pattern &p)
+bool readPattern(juce::InputStream &in, Pattern &p, int version)
 {
     p.clear();
     p.length = (uint8_t)juce::jlimit(1, MAXSTEP, (int)(uint8_t)in.readByte());
@@ -41,6 +42,7 @@ bool readPattern(juce::InputStream &in, Pattern &p)
     for (int t = 0; t < NINST; ++t) {
         p.trackLen[t] = (uint8_t)juce::jlimit(1, MAXSTEP, (int)(uint8_t)in.readByte());
         p.trackSwing[t] = (uint8_t)juce::jlimit(0, 75, (int)(uint8_t)in.readByte());
+        p.trackRandom[t] = version >= 2 ? (uint8_t)juce::jlimit(0, 100, (int)(uint8_t)in.readByte()) : (uint8_t)0;
         for (int s = 0; s < MAXSTEP; ++s) {
             p.s[t][s].f = (uint8_t)(in.readByte() & 7);
             p.s[t][s].rep = (uint8_t)juce::jlimit(1, 4, (int)(uint8_t)in.readByte());
@@ -97,6 +99,58 @@ DrumfruitProcessor::DrumfruitProcessor()
         params[p] = apvts.getParameter(PARAMS[p].id);
     engine.prepare(48000.0f);
     loadFactoryPatterns(engine.patterns);
+    for (int i = 0; i < NPATTERN; ++i)
+        saved[(size_t)i] = engine.patterns[i];
+}
+
+void DrumfruitProcessor::songAppend(int pattern)
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    if ((int)song.size() < 16)
+        song.push_back(juce::jlimit(0, NPATTERN - 1, pattern));
+}
+
+void DrumfruitProcessor::songClear()
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    song.clear();
+}
+
+std::vector<int> DrumfruitProcessor::songCopy() const
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    return song;
+}
+
+void DrumfruitProcessor::savePattern(int i)
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    i = juce::jlimit(0, NPATTERN - 1, i);
+    saved[(size_t)i] = engine.patterns[i];
+}
+
+void DrumfruitProcessor::saveBank(int bank)
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    for (int i = bank * 16; i < bank * 16 + 16 && i < NPATTERN; ++i)
+        saved[(size_t)i] = engine.patterns[i];
+}
+
+void DrumfruitProcessor::revertPattern(int i)
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    i = juce::jlimit(0, NPATTERN - 1, i);
+    engine.patterns[i] = saved[(size_t)i];
+}
+
+uint32_t DrumfruitProcessor::silenced() const
+{
+    uint32_t m = 0;
+    if (muteOn.load())
+        m |= muteMask.load();
+    if (soloOn.load() && soloMask.load())
+        m |= ~soloMask.load() & ((1u << NINST) - 1u);
+    return m;
 }
 
 bool DrumfruitProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
@@ -144,6 +198,12 @@ void DrumfruitProcessor::handleMidi(const juce::MidiMessage &m)
             engine.setCc74(64);
         return;
     }
+    if (m.isNoteOff()) {
+        for (int i = 0; i < NINST; ++i)
+            if (m.getNoteNumber() == INST_NOTE[i] || m.getNoteNumber() == INST_COLOR_NOTE[i])
+                heldNotes &= ~(1u << i);
+        return;
+    }
     if (!m.isNoteOn())
         return;
     int note = m.getNoteNumber();
@@ -156,6 +216,10 @@ void DrumfruitProcessor::handleMidi(const juce::MidiMessage &m)
             h.accent = v >= 100;           /* the accent velocity threshold */
             h.color = col;
             engine.play(i, h);
+            heldNotes |= 1u << i;
+            midiSeen = juce::Time::getMillisecondCounter() + 120;
+            if (recording.load())
+                engine.record(i, h, blockPpq, !unquantized.load());
         }
     }
 }
@@ -181,7 +245,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
             if (auto q = pos->getPpqPosition())
                 hostPpq = *q;
         }
-    if (wrapperType == wrapperType_Standalone)
+    if (wrapperType == wrapperType_Standalone || !followHost.load())
         hostPlay = false;
     if (hostPlay) {
         t.playing = true;
@@ -197,23 +261,27 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     t.bpm = bpm;
     hostPlaying.store(hostPlay);
 
+    /* the panel's live controls */
     {
-        int a, cnt, b, m2;
-        padFifo.prepareToRead(padFifo.getNumReady(), a, cnt, b, m2);
-        auto playPad = [&](const PadHit &h) {
-            Hit hit;
-            hit.vel = h.vel;
-            hit.accent = h.accent;
-            hit.color = h.color;
-            engine.play(h.inst, hit);
-        };
-        for (int i = 0; i < cnt; ++i)
-            playPad(pads[(size_t)(a + i)]);
-        for (int i = 0; i < m2; ++i)
-            playPad(pads[(size_t)(b + i)]);
-        padFifo.finishedRead(cnt + m2);
+        Live &lv = engine.live;
+        lv.mute = silenced();
+        int zone = stripZone.load();
+        static const float STRIP_BEATS[4] = {1.0f, 0.5f, 0.25f, 0.125f};
+        bool strip = zone >= 0 && zone < 4 && stripRolls.load();
+        lv.roll = strip && rollerMode.load() ? ((1u << juce::jlimit(0, NINST - 1, selInst.load())) | heldNotes) : 0u;
+        lv.loop = strip && !rollerMode.load();
+        if (strip)
+            lv.rollBeats = lv.loopBeats = STRIP_BEATS[zone];
+        lv.atEnd = atEnd.load();
+        lv.rec = recording.load();
+        const juce::SpinLock::ScopedTryLockType l(patLock);
+        if (l.isLocked()) {
+            lv.songOn = uiMode.load() == M_SONG && !song.empty();
+            lv.songLen = (int)song.size();
+            for (size_t i = 0; i < song.size() && i < 16; ++i)
+                lv.song[i] = song[i];
+        }
     }
-
     float *L = buffer.getWritePointer(0);
     float *R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     const double spb = t.bpm / 60.0 / getSampleRate();
@@ -223,6 +291,26 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
         Transport idle;
         engine.process(L, R, n, idle);
     } else {
+        /* the pads (and their recording) under the lock: the panel may be copying the pattern */
+        blockPpq = t.ppq;
+        {
+            int a, cnt, b, m2;
+            padFifo.prepareToRead(padFifo.getNumReady(), a, cnt, b, m2);
+            auto playPad = [&](const PadHit &h) {
+                Hit hit;
+                hit.vel = h.vel;
+                hit.accent = h.accent;
+                hit.color = h.color;
+                engine.play(h.inst, hit);
+                if (recording.load() && !engine.live.roll)
+                    engine.record(h.inst, hit, t.ppq, !unquantized.load());
+            };
+            for (int i = 0; i < cnt; ++i)
+                playPad(pads[(size_t)(a + i)]);
+            for (int i = 0; i < m2; ++i)
+                playPad(pads[(size_t)(b + i)]);
+            padFifo.finishedRead(cnt + m2);
+        }
         int at = 0;
         for (const auto meta : midi) {
             int pos = juce::jlimit(0, n, meta.samplePosition);
@@ -232,6 +320,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
                 engine.process(L + at, R ? R + at : nullptr, pos - at, seg);
                 at = pos;
             }
+            blockPpq = t.ppq + at * spb;
             handleMidi(meta.getMessage());
         }
         if (at < n) {
@@ -245,6 +334,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     for (int c = 2; c < buffer.getNumChannels(); ++c)
         buffer.clear(c, 0, n);
     stepNow.store(engine.stepNow.load());
+    patternNow.store(engine.activePattern());
     for (int i = 0; i < NINST; ++i)
         meter[i].store(engine.meter[i].load());
 }
@@ -254,13 +344,17 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     auto state = apvts.copyState();
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     juce::MemoryOutputStream pats;
-    pats.writeInt(1);
+    pats.writeInt(2);
     {
         const juce::SpinLock::ScopedLockType l(patLock);
         for (int i = 0; i < NPATTERN; ++i)
             writePattern(pats, engine.patterns[i]);
     }
     xml->setAttribute("patterns", pats.getMemoryBlock().toBase64Encoding());
+    juce::StringArray sg;
+    for (int i : songCopy())
+        sg.add(juce::String(i));
+    xml->setAttribute("song", sg.joinIntoString(","));
     copyXmlToBinary(*xml, destData);
 }
 
@@ -272,19 +366,31 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
     juce::MemoryBlock mb;
     if (mb.fromBase64Encoding(xml->getStringAttribute("patterns"))) {
         juce::MemoryInputStream in(mb, false);
-        if (in.readInt() == 1) {
+        int version = in.readInt();
+        if (version == 1 || version == 2) {
             std::vector<Pattern> ps((size_t)NPATTERN);
             bool ok = true;
             for (auto &p : ps)
-                ok = ok && readPattern(in, p);
+                ok = ok && readPattern(in, p, version);
             if (ok) {
                 const juce::SpinLock::ScopedLockType l(patLock);
                 for (int i = 0; i < NPATTERN; ++i)
-                    engine.patterns[i] = ps[(size_t)i];
+                    engine.patterns[i] = saved[(size_t)i] = ps[(size_t)i];
             }
         }
     }
     xml->removeAttribute("patterns");
+    {
+        juce::StringArray sg;
+        sg.addTokens(xml->getStringAttribute("song"), ",", "");
+        sg.removeEmptyStrings();
+        const juce::SpinLock::ScopedLockType l(patLock);
+        song.clear();
+        for (auto &s : sg)
+            if ((int)song.size() < 16)
+                song.push_back(juce::jlimit(0, NPATTERN - 1, s.getIntValue()));
+    }
+    xml->removeAttribute("song");
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
 }
 

@@ -47,10 +47,35 @@ and in the standalone app, on its own clock (PLAY on the panel). Bank A has 16 f
 
 ## The panel
 
-Pads play (Color held: the Color sound; ACCNT mode: accented). TYPE switches the tom and cymbal/cowbell pads (and
-which level the Cym/Cow knob sets). The step buttons, by mode: STEP the selected instrument's events (Color held:
-Color events), ACCNT its accents, PTRN the pattern, BANK the bank; << >> page through longer patterns. Right-click a
-knob: the DAW's own menu for it (MIDI learn, automation). Shift + drag: fine. Double-click: back to its default.
+Mostly as on the Impact. One difference: there is one mouse, so **Shift** and **Last Step** latch (click, then
+the second button; they let go by themselves), **Erase** and **Copy** arm (they blink until done or clicked again).
+
+| | |
+|---|---|
+| Pads | play (Color held: the Color sound; ACCNT mode: accented). Shift + pad: select without playing |
+| TYPE | the tom and cymbal/cowbell pads (and which level the Cym/Cow knob sets) |
+| STEP mode | the steps of the selected instrument; Color held: Color events. Click a lit step to choose it (it blinks), again to clear it. A chosen step: the strip sets its repeats (1..4), Shift + Swing its timing |
+| ACCNT mode | the selected instrument's accents |
+| PTRN / BANK | the steps choose the pattern / the bank (A..D) |
+| SONG | each step adds that pattern to the chain; it plays one after the other. Erase in SONG: a new chain |
+| Erase + pad / step | that instrument's track / that step cleared |
+| Erase + Ptrn (Bank) + step | that pattern (bank) cleared |
+| Copy + pad + pad | the first instrument's track onto the second |
+| Copy + Ptrn (Bank) + step | this pattern (bank) copied there |
+| Save / Shift + Save | the pattern / the bank remembered; **Shift + Song (Revert)**: the pattern back as saved |
+| Last Step + step | the pattern's length (with polyrhythm: the selected track's) |
+| << >> | the pages of a longer pattern; Shift + <<: the view follows the playing page; Shift + >> (Extend): doubled |
+| Shift + step 1..5 | time division 1/8, 1/8T, 1/16, 1/16T, 1/32 |
+| Shift + 9 / 14 / 16 | strip as roller or looper / a new pattern at the end of the playing one or at once / polyrhythm |
+| Touch strip | roller: the selected instrument (and held MIDI notes) rolled at 1/4 .. 1/32; looper: the pattern looped there |
+| Current Track | swing and random for the selected track alone |
+| Rec / Shift + Rec | record pads and MIDI into the pattern (rolls too) / unquantized (blue) |
+| Sync | follow the DAW's transport (lit) or run on its own clock |
+| Mute / Solo | lit: the group is on and the pads put instruments in or out (they glow). Shift + Mute/Solo: group cleared |
+| Tap Tempo | tap the tempo (it blinks with the beat) |
+
+Right-click a knob: the DAW's own menu for it (MIDI learn, automation). Shift key + drag: fine. Double-click: its
+default. The project keeps everything: sounds, the 64 patterns, the song.
 
 ## Building
 

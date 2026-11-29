@@ -42,6 +42,76 @@ int main(int argc, char **argv)
         set(df::P_FILT_CUT, 0.82f);
         set(df::P_FILT_RES, 0.3f);
     }
+    {
+        /* the panel's buttons, clicked as a player would (on a second plugin): what they should do, they do */
+        DrumfruitProcessor q;
+        q.setPlayConfigDetails(0, 2, 48000.0, 512);
+        q.prepareToPlay(48000.0, 512);
+        std::unique_ptr<juce::AudioProcessorEditor> qe(q.createEditor());
+        auto &panel = dynamic_cast<DrumfruitEditor *>(qe.get())->getPanel();
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        auto click = [&](float x, float y) {
+            auto *c = panel.getComponentAt((int)x, (int)y);
+            if (c == nullptr || c == &panel) {
+                std::printf("nothing to click at %.0f,%.0f\n", x, y);
+                return;
+            }
+            auto pos = c->getLocalPoint(&panel, juce::Point<float>(x, y));
+            auto t = juce::Time::getCurrentTime();
+            juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+            c->mouseDown(juce::MouseEvent(src, pos, left, 1.0f, 0, 0, 0, 0, c, c, t, pos, t, 1, false));
+            c->mouseUp(juce::MouseEvent(src, pos, juce::ModifierKeys(), 1.0f, 0, 0, 0, 0, c, c, t, pos, t, 1, false));
+            panel.poll();
+        };
+        auto stepX = [](int i) { return 258.0f + (float)i * 59.0f; };
+        int fails = 0;
+        auto check = [&](bool ok, const char *what) {
+            if (!ok) {
+                fails++;
+                std::printf("UI FAIL: %s\n", what);
+            }
+        };
+        panel.poll();
+        click(stepX(1), 313);                                   /* STEP: the kick on step 2 */
+        check(q.patternCopy(0).s[df::I_KICK][1].f & df::S_ON, "a step button sets a step");
+        click(679, 85);                                         /* ERASE + the kick pad */
+        click(282, 772);
+        bool empty = true;
+        for (auto &st : q.patternCopy(0).s[df::I_KICK])
+            empty = empty && st.f == 0;
+        check(empty, "ERASE + pad clears the track");
+        click(835, 138);                                        /* LAST STEP + step 8 */
+        click(stepX(7), 313);
+        check(q.patternCopy(0).length == 8, "LAST STEP + step 8: 8 steps");
+        click(160, 618);                                        /* MUTE, the snare 1 pad, MUTE */
+        click(401, 772);
+        click(160, 618);
+        check(q.muteMask.load() == (1u << df::I_SN1) && !q.muteOn.load(), "MUTE + pad: the snare in the mute group");
+        click(679, 138);                                        /* COPY + PTRN + step 3: A01 onto A03 */
+        click(369, 238);
+        click(stepX(2), 313);
+        check(q.patternCopy(2).length == 8, "COPY + PTRN + step: the pattern copied");
+        click(160, 757);                                        /* SHIFT + step 1: 1/8 */
+        click(stepX(0), 313);
+        check(df::stepOf(df::P_DIV, q.param(df::P_DIV)->getValue()) == df::D_8, "SHIFT + step 1: the time division 1/8");
+        click(160, 757);                                        /* SHIFT + >>: EXTEND (8 -> 16 steps) */
+        click(835, 85);
+        check(q.patternCopy(0).length == 16, "SHIFT + >>: the pattern extended");
+        click(253, 238);                                        /* SONG: steps 1 and 3 */
+        click(stepX(0), 313);
+        click(stepX(2), 313);
+        auto sg = q.songCopy();
+        check(sg.size() == 2 && sg[0] == 0 && sg[1] == 2, "SONG: the chain A01, A03");
+        click(430, 238);                                        /* back to STEP; the snare's step 5, its repeats */
+        click(401, 772);
+        click(160, 618);                                        /* (MUTE on again: the pad edits the group, ...) */
+        click(160, 618);
+        click(stepX(4), 313);
+        check(q.patternCopy(0).s[df::I_SN1][4].f & df::S_ON, "the snare's step 5");
+        std::printf("button test: %s\n", fails ? "FAILED" : "all passed");
+        if (fails)
+            return 1;
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
     ed->setSize(juce::roundToInt(dfui::Panel::W * scale / scale), juce::roundToInt(dfui::Panel::H));
     auto *ded = dynamic_cast<DrumfruitEditor *>(ed.get());
