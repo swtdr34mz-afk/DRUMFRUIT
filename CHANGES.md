@@ -4,6 +4,10 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 1.0.3
+- Larger print on the whole panel, easier to read (users found it too small)
+- The window opens as large as fits the screen the first time; after that it keeps the size you left it at
+
 ## 1.0.2
 - Fixed: Play, Stop, Rec and Sync work again (the display lay over them and took the clicks)
 - SYNC now has three settings: SYNC (the sequencer follows your DAW), FREE (its own clock, Play/Stop), PADS (no sequencer at all - the pads and MIDI notes just play the drums)
