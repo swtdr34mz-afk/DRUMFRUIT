@@ -2,3 +2,4 @@ build/
 build-*/
 *.wav
 .DS_Store
+*.pkg
