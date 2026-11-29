@@ -25,7 +25,7 @@ public:
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "DRUMFRUIT INSECT"; }
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 3.0; }
 
@@ -44,6 +44,8 @@ public:
     void setInternalPlay(bool on) { internalPlay.store(on); }
     bool internalPlaying() const { return internalPlay.load(); }
     void pad(int inst, float vel, bool accent, bool color);
+    int seqMode() const { return df::stepOf(df::P_SEQ_MODE, params[df::P_SEQ_MODE]->getValue()); }
+    void setSeqMode(int m);
 
     /* the panel's state (kept while it is closed): its mode, the instrument selected, the TYPE switches, the page */
     enum Mode { M_SONG, M_BANK, M_PTRN, M_STEP, M_ACCNT };
@@ -51,7 +53,7 @@ public:
     std::atomic<float> uiScale{0.75f};
     std::atomic<bool> uiScaleSet{false};
     /* the sequencer's live controls from the panel (the engine's Live, set each block) */
-    std::atomic<bool> recording{false}, unquantized{false}, followHost{true}, atEnd{true}, rollerMode{true};
+    std::atomic<bool> recording{false}, unquantized{false}, atEnd{true}, rollerMode{true};
     std::atomic<bool> muteOn{false}, soloOn{false};
     std::atomic<uint32_t> muteMask{0}, soloMask{0};
     std::atomic<int> stripZone{-1};
@@ -89,6 +91,13 @@ private:
     std::vector<int> song;
     uint32_t heldNotes = 0;                      /* instruments whose MIDI note is held (the roller rolls them) */
     double blockPpq = 0.0;
+    /* the pads' notes out to the DAW (recordable): each note off a moment after its note on */
+    struct NoteOff {
+        int note, left;
+    };
+    std::array<NoteOff, 32> offs{};
+    int nOffs = 0;
+    juce::MidiBuffer midiOut;
     mutable juce::SpinLock patLock;
 
     struct PadHit {

@@ -14,6 +14,7 @@ const int INST_COLOR_NOTE[NINST] = {48, 49, 50, 51, 52, 53, -1, 55, 56, 57};
 
 const char *const DIV_NAME[NDIV] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
 const char *const FTYPE_NAME[NFTYPE] = {"LP", "BP", "HP"};
+const char *const SEQMODE_NAME[NSEQMODE] = {"DAW Sync", "Free", "Pads only"};
 const float DIV_BEATS[NDIV] = {0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f};
 
 const ParamDef PARAMS[NPARAM] = {
@@ -74,6 +75,7 @@ const ParamDef PARAMS[NPARAM] = {
     {"division", "Time Division", "TIME DIV", 0.5f, K_CHOICE, NDIV},
     {"tempo", "Tempo (internal)", "TEMPO", (120.0f - 30.0f) / 270.0f, K_BPM, 0},
     {"pattern", "Pattern", "PATTERN", 0.0f, K_PATTERN, NPATTERN},
+    {"seq_mode", "Sequencer Clock", "SYNC", 0.0f, K_SEQMODE, NSEQMODE},
 };
 
 int sendParam(int inst)
@@ -97,6 +99,7 @@ void paramText(int p, float v, char *out, int n)
     case K_ONOFF: std::snprintf(out, (size_t)n, "%s", v >= 0.5f ? "ON" : "OFF"); break;
     case K_CHOICE: std::snprintf(out, (size_t)n, "%s", DIV_NAME[stepOf(p, v)]); break;
     case K_FTYPE: std::snprintf(out, (size_t)n, "%s", FTYPE_NAME[stepOf(p, v)]); break;
+    case K_SEQMODE: std::snprintf(out, (size_t)n, "%s", SEQMODE_NAME[stepOf(p, v)]); break;
     case K_SWING: std::snprintf(out, (size_t)n, "%d%%", (int)std::lround(swingOf(v) * 100.0f)); break;
     case K_BPM: std::snprintf(out, (size_t)n, "%.1f BPM", bpmOf(v)); break;
     case K_PATTERN: {

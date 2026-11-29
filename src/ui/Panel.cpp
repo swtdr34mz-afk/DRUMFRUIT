@@ -174,6 +174,7 @@ struct Panel::Btn : juce::Component
     std::function<float()> lit;
     std::function<juce::Colour()> litColour;
     std::function<void()> onDown, onUp;
+    std::function<juce::String()> labelFn;       /* (a legend that changes: SYNC / FREE / PADS) */
     juce::Image cache;
     float cacheLit = -1.0f, cacheScale = 0.0f;
     juce::Colour cacheColour;
@@ -253,7 +254,15 @@ struct Panel::Btn : juce::Component
     void update()
     {
         float l = lit ? lit() : 0.0f;
-        if (std::fabs(l - litNow) > 0.02f) {
+        bool changed = std::fabs(l - litNow) > 0.02f;
+        if (labelFn) {
+            auto s = labelFn();
+            if (s != label) {
+                label = s;
+                changed = true;
+            }
+        }
+        if (changed) {
             litNow = l;
             repaint();
         }
@@ -892,11 +901,22 @@ void Panel::build()
     play->icon = 3;
     play->litColour = [] { return GREEN; };
     play->lit = [this] { return proc.internalPlaying() || proc.hostPlaying.load() ? 1.0f : 0.3f; };
-    play->onDown = [this] { proc.setInternalPlay(!proc.internalPlaying()); };
+    play->onDown = [this] {
+        /* (with PADS: PLAY starts the sequencer on its own clock) */
+        if (proc.seqMode() == SM_PADS)
+            proc.setSeqMode(SM_FREE);
+        proc.setInternalPlay(!proc.internalPlaying());
+    };
+    /* SYNC: where the sequencer's clock comes from - the DAW (SYNC, lit white), its own (FREE), none (PADS, lit
+     * orange: the pads and MIDI play the drums, nothing else) */
     auto *sync = btn(549, 100, 56, 28, "Sync");
-    sync->litColour = [] { return WHITE_LIT; };
-    sync->lit = [this] { return proc.followHost.load() ? 0.6f : 0.0f; };
-    sync->onDown = [this] { proc.followHost = !proc.followHost.load(); };
+    sync->labelFn = [this] { const char *L[NSEQMODE] = {"Sync", "Free", "Pads"}; return juce::String(L[proc.seqMode()]); };
+    sync->litColour = [this] { return proc.seqMode() == SM_PADS ? ORANGE : WHITE_LIT; };
+    sync->lit = [this] { return proc.seqMode() == SM_FREE ? 0.0f : 0.6f; };
+    sync->onDown = [this] {
+        proc.setInternalPlay(false);
+        proc.setSeqMode((proc.seqMode() + 1) % NSEQMODE);
+    };
     /* ERASE, COPY (armed: blinking), SAVE (Shift + SAVE: the bank), LAST STEP; << >> the pages (Shift + <<: the
      * view follows the playing page; Shift + >>: EXTEND, the pattern doubled) */
     auto *erase = btn(679, 85, 54, 28, "Erase");
@@ -1106,7 +1126,7 @@ void Panel::build()
     led(736, 462, LW, [this] { return proc.cymType.load() == 1; });
     /* INT: its own clock; USB: the DAW's; MIDI: a note came in lately; CLK: off */
     led(512, 50, LW, [this] { return !proc.hostPlaying.load(); });
-    led(540, 50, LW, [this] { return proc.followHost.load() && proc.hostPlaying.load(); });
+    led(540, 50, LW, [this] { return proc.seqMode() == SM_DAW && proc.hostPlaying.load(); });
     led(568, 50, LW, [this] { return proc.midiSeen.load() > juce::Time::getMillisecondCounter(); });
     led(597, 50, LW, [] { return false; });
     for (int i = 0; i < 4; i++) {
@@ -1141,6 +1161,7 @@ void Panel::build()
         pads.push_back(p);
     }
     display = add<Display>(proc);
+    display->setInterceptsMouseClicks(false, false);   /* (it lies over the transport: the clicks go through to it) */
 
     /* the VIBE strip */
     auto *vibe = btn(150, 893, 54, 28, "VIBE", true);

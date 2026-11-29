@@ -63,6 +63,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout DrumfruitProcessor::createLa
         case K_ONOFF:
             layout.add(std::make_unique<juce::AudioParameterBool>(id, d.name, d.def >= 0.5f));
             break;
+        case K_SEQMODE:
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, d.name, juce::StringArray("DAW Sync", "Free", "Pads only"), stepOf(p, d.def)));
+            break;
         case K_FTYPE:
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, d.name, juce::StringArray("LP", "BP", "HP"), stepOf(p, d.def)));
             break;
@@ -178,6 +181,14 @@ void DrumfruitProcessor::setPattern(int i, const Pattern &p)
     engine.patterns[juce::jlimit(0, NPATTERN - 1, i)] = p;
 }
 
+void DrumfruitProcessor::setSeqMode(int m)
+{
+    auto *p = params[P_SEQ_MODE];
+    p->beginChangeGesture();
+    p->setValueNotifyingHost((float)juce::jlimit(0, NSEQMODE - 1, m) / (float)(NSEQMODE - 1));
+    p->endChangeGesture();
+}
+
 void DrumfruitProcessor::pad(int inst, float vel, bool accent, bool color)
 {
     int a, n, b, m;
@@ -245,8 +256,12 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
             if (auto q = pos->getPpqPosition())
                 hostPpq = *q;
         }
-    if (wrapperType == wrapperType_Standalone || !followHost.load())
+    /* SYNC: the DAW's transport; FREE: only its own clock (PLAY); PADS: no sequencer at all */
+    const int mode = seqMode();
+    if (wrapperType == wrapperType_Standalone || mode != SM_DAW)
         hostPlay = false;
+    if (mode == SM_PADS)
+        internalPlay.store(false);
     if (hostPlay) {
         t.playing = true;
         t.ppq = hostPpq;
@@ -302,6 +317,11 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
                 hit.accent = h.accent;
                 hit.color = h.color;
                 engine.play(h.inst, hit);
+                /* the pad's note out to the DAW: the drum map's note (its Color note), accented: velocity 127 */
+                int note = hit.color && INST_COLOR_NOTE[h.inst] >= 0 ? INST_COLOR_NOTE[h.inst] : INST_NOTE[h.inst];
+                midiOut.addEvent(juce::MidiMessage::noteOn(10, note, (juce::uint8)(hit.accent ? 127 : 96)), 0);
+                if (nOffs < (int)offs.size())
+                    offs[(size_t)nOffs++] = {note, (int)(getSampleRate() * 0.06)};
                 if (recording.load() && !engine.live.roll)
                     engine.record(h.inst, hit, t.ppq, !unquantized.load());
             };
@@ -333,6 +353,16 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
         internalPpq += n * spb;
     for (int c = 2; c < buffer.getNumChannels(); ++c)
         buffer.clear(c, 0, n);
+    /* the notes out: the pads' (their note offs when due); what came in is not sent back */
+    for (int i = 0; i < nOffs;) {
+        if (offs[(size_t)i].left < n) {
+            midiOut.addEvent(juce::MidiMessage::noteOff(10, offs[(size_t)i].note), juce::jmax(0, offs[(size_t)i].left));
+            offs[(size_t)i] = offs[(size_t)--nOffs];
+        } else
+            offs[(size_t)i++].left -= n;
+    }
+    midi.swapWith(midiOut);
+    midiOut.clear();
     stepNow.store(engine.stepNow.load());
     patternNow.store(engine.activePattern());
     for (int i = 0; i < NINST; ++i)
