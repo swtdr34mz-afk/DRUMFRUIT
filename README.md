@@ -7,7 +7,16 @@ Unofficial: not made, endorsed or supported by Arturia. Its own sounds and patte
 
 ![DRUMFRUIT INSECT](docs/panel.png)
 
-> Work in progress: the panel's preview (the look of the Impact's 1984 edition) is waiting for approval.
+## Download
+
+[Releases](https://github.com/swtdr34mz-afk/DRUMFRUIT/releases/latest): `DRUMFRUIT-INSECT-Windows.zip` (the VST3),
+`DRUMFRUIT-INSECT-macOS.zip` (VST3, AU, app), `DRUMFRUIT-INSECT-Linux.tar.gz` (VST3, LV2, app).
+
+**Windows:** the folder `DRUMFRUIT INSECT.vst3` into `C:\\Program Files\\Common Files\\VST3\\`.
+**Mac:** `DRUMFRUIT INSECT.vst3` into `~/Library/Audio/Plug-Ins/VST3/`, the `.component` into `~/Library/Audio/Plug-Ins/Components/`, then once in Terminal: `xattr -cr ~/Library/Audio/Plug-Ins/VST3/"DRUMFRUIT INSECT.vst3" ~/Library/Audio/Plug-Ins/Components/"DRUMFRUIT INSECT.component"`.
+**Linux:** the `.vst3` into `~/.vst3/`, the `.lv2` into `~/.lv2/`.
+
+Join the Discord for bugs and wishes. Support: [ko-fi.com/swtdr34mz](https://ko-fi.com/swtdr34mz)
 
 ## The instruments
 
