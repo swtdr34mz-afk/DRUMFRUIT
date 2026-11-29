@@ -34,6 +34,7 @@ enum Param {
     P_CH_LEVEL, P_HAT_TONE, P_OH_LEVEL, P_OH_DECAY,
     P_FM_LEVEL, P_FM_MOD, P_FM_AMOUNT, P_FM_DECAY, P_FM_CAR,
     P_DIST_ON, P_DIST, P_MASTER,
+    P_METRO_ON, P_METRO_VOL,
     P_ACCENT,
     /* Color always on for an instrument (the cowbell has none) */
     P_COL_KICK, P_COL_SN1, P_COL_SN2, P_COL_TOMH, P_COL_TOML, P_COL_CYM, P_COL_CH, P_COL_OH, P_COL_FM,

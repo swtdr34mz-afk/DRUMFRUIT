@@ -59,9 +59,15 @@ juce_add_plugin(Drumfruit
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
     MICROPHONE_PERMISSION_ENABLED FALSE)
 
+juce_add_binary_data(DrumfruitData SOURCES
+    fonts/FiraSans-SemiBold.ttf
+    fonts/FiraSans-Bold.ttf)
+
 set(DRUMFRUIT_SOURCES
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
+    src/ui/Panel.cpp
+    src/ui/Render.cpp
     dsp/Engine.cpp
     dsp/Voices.cpp
     dsp/Params.cpp
@@ -80,8 +86,20 @@ if(DRUMFRUIT_LOCAL_TEST)
 endif()
 
 target_link_libraries(Drumfruit PRIVATE
+    DrumfruitData
     juce::juce_audio_utils
     PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+
+# a picture of the editor, without a window (tools/snapshot.cpp): -DDRUMFRUIT_SNAPSHOT=ON
+option(DRUMFRUIT_SNAPSHOT "build DrumfruitShot, the editor's picture" OFF)
+if(DRUMFRUIT_SNAPSHOT)
+    juce_add_console_app(DrumfruitShot PRODUCT_NAME "DrumfruitShot")
+    target_sources(DrumfruitShot PRIVATE tools/snapshot.cpp ${DRUMFRUIT_SOURCES})
+    target_include_directories(DrumfruitShot PRIVATE dsp src)
+    target_compile_definitions(DrumfruitShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+        JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
+    target_link_libraries(DrumfruitShot PRIVATE DrumfruitData juce::juce_audio_utils juce::juce_recommended_config_flags)
+endif()

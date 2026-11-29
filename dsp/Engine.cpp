@@ -229,6 +229,18 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
                 collect(cur, 0, n, ppq0, spb);
         } else
             collect(cur, 0, n, ppq0, spb);
+        if (par[P_METRO_ON] >= 0.5f) {
+            long long q0 = (long long)std::floor(ppq0) - 1, q1 = (long long)std::floor(ppq0 + spb * n) + 1;
+            for (long long q = q0; q <= q1 && nev < MAXEV; ++q) {
+                long long at = (long long)std::ceil(((double)q - ppq0) / spb - 1e-6);
+                if (at < 0 || at >= n)
+                    continue;
+                Ev &e = ev[nev++];
+                e.at = (int)at;
+                e.inst = (uint8_t)(posMod(q, 4) == 0 ? 201 : 200);
+                e.h = Hit();
+            }
+        }
         long long k = (long long)std::floor(ppq0 / sb + 1e-9);
         stepNow.store(posMod(k, std::max(1, (int)patterns[active].length)));
     } else
@@ -248,10 +260,21 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
     int e = 0;
     for (int s = 0; s < n; ++s) {
         while (e < nev && ev[e].at <= s) {
-            play(ev[e].inst, ev[e].h);
+            if (ev[e].inst >= 200) {
+                clickHz = ev[e].inst == 201 ? 2200.0f : 1600.0f;
+                clickPh = 0.0f;
+                clickEnv.trigger(0.009f, sr, 1.0f, 0.0002f);
+            } else
+                play(ev[e].inst, ev[e].h);
             ++e;
         }
         float o = renderOne();
+        if (clickEnv.v > 1e-5f) {
+            clickPh += clickHz / sr;
+            clickPh -= std::floor(clickPh);
+            float v = par[P_METRO_VOL];
+            o += 0.4f * v * v * std::sin(TAU * clickPh) * clickEnv.tick();
+        }
         L[s] = o;
         if (R)
             R[s] = o;

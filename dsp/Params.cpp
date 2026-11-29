@@ -42,6 +42,8 @@ const ParamDef PARAMS[NPARAM] = {
     {"dist_on", "Distortion On", "ON", 0.0f, K_ONOFF, 2},
     {"dist", "Distortion", "DISTORTION", 0.35f, K_PCT, 0},
     {"master", "Master Level", "MASTER", 0.7071f, K_DB, 0},
+    {"metro_on", "Metronome On", "ON", 0.0f, K_ONOFF, 2},
+    {"metro_vol", "Metronome Volume", "METRO VOLUME", 0.5f, K_PCT, 0},
     {"accent", "Accent Amount", "ACCENT", 0.50f, K_PCT, 0},
     {"col_kick", "Kick Color", "COLOR", 0.0f, K_ONOFF, 2},
     {"col_sn1", "Snare 1 Color", "COLOR", 0.0f, K_ONOFF, 2},

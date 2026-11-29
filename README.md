@@ -5,7 +5,9 @@ Mac and Linux, an **AU** for the Mac, an **LV2** for Linux and a **standalone ap
 
 Unofficial: not made, endorsed or supported by Arturia. Its own sounds and patterns.
 
-> Work in progress: the engine and the sequencer are in, the real panel (the Impact's look) comes next.
+![DRUMFRUIT INSECT](docs/panel.png)
+
+> Work in progress: the panel's preview (the look of the Impact's 1984 edition) is waiting for approval.
 
 ## The instruments
 
@@ -35,6 +37,13 @@ up plays the accent.
 Polyrhythm (each track its own length), swing 50 ... 75 % (the pattern's, or a track's own), randomness, time
 division 1/8, 1/8T, 1/16, 1/16T, 1/32. It runs on the DAW's transport (bars and loops in sync); with the DAW stopped,
 and in the standalone app, on its own clock (PLAY on the panel). Bank A has 16 factory patterns.
+
+## The panel
+
+Pads play (Color held: the Color sound; ACCNT mode: accented). TYPE switches the tom and cymbal/cowbell pads (and
+which level the Cym/Cow knob sets). The step buttons, by mode: STEP the selected instrument's events (Color held:
+Color events), ACCNT its accents, PTRN the pattern, BANK the bank; << >> page through longer patterns. Right-click a
+knob: the DAW's own menu for it (MIDI learn, automation). Shift + drag: fine. Double-click: back to its default.
 
 ## Building
 

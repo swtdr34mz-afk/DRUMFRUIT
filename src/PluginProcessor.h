@@ -45,6 +45,11 @@ public:
     bool internalPlaying() const { return internalPlay.load(); }
     void pad(int inst, float vel, bool accent, bool color);
 
+    /* the panel's state (kept while it is closed): its mode, the instrument selected, the TYPE switches, the page */
+    enum Mode { M_SONG, M_BANK, M_PTRN, M_STEP, M_ACCNT };
+    std::atomic<int> uiMode{M_STEP}, selInst{df::I_KICK}, tomType{0}, cymType{0}, page{0};
+    std::atomic<float> uiScale{0.75f};
+
     /* what the panel shows */
     std::atomic<int> stepNow{-1};
     std::atomic<float> meter[df::NINST] = {};

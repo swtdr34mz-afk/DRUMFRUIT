@@ -51,6 +51,9 @@ private:
     OnePole distLp, distPre;
     DcBlock dc;
     float gainSm = 0.0f, distMix = 0.0f;
+    /* the metronome: a short click on each quarter, higher on the bar's first */
+    float clickPh = 0.0f, clickHz = 1600.0f;
+    Env clickEnv;
     float lvl[NINST] = {};
 
     /* the sequencer */
