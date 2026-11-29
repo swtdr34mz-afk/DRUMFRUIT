@@ -61,6 +61,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout DrumfruitProcessor::createLa
         case K_ONOFF:
             layout.add(std::make_unique<juce::AudioParameterBool>(id, d.name, d.def >= 0.5f));
             break;
+        case K_FTYPE:
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, d.name, juce::StringArray("LP", "BP", "HP"), stepOf(p, d.def)));
+            break;
         case K_CHOICE: {
             juce::StringArray c;
             for (int i = 0; i < NDIV; ++i)
@@ -133,6 +136,14 @@ void DrumfruitProcessor::pad(int inst, float vel, bool accent, bool color)
 
 void DrumfruitProcessor::handleMidi(const juce::MidiMessage &m)
 {
+    if (m.isController()) {
+        /* CC 74: the filter's cutoff, around its knob (64: where the knob is); CC 121: back to the knob */
+        if (m.getControllerNumber() == 74)
+            engine.setCc74(m.getControllerValue());
+        else if (m.getControllerNumber() == 121)
+            engine.setCc74(64);
+        return;
+    }
     if (!m.isNoteOn())
         return;
     int note = m.getNoteNumber();

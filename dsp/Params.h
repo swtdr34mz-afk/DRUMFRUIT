@@ -24,6 +24,10 @@ int colorParam(int i);
 enum Div { D_8, D_8T, D_16, D_16T, D_32, NDIV };
 extern const char *const DIV_NAME[NDIV];
 extern const float DIV_BEATS[NDIV];      /* one step, in quarter notes */
+constexpr int NFTYPE = 3;
+extern const char *const FTYPE_NAME[NFTYPE];
+/* the reverb send of an instrument (the pads': toms and cymbal/cowbell share one) */
+int sendParam(int inst);
 
 enum Param {
     P_KICK_LEVEL, P_KICK_PITCH, P_KICK_DECAY,
@@ -38,12 +42,15 @@ enum Param {
     P_ACCENT,
     /* Color always on for an instrument (the cowbell has none) */
     P_COL_KICK, P_COL_SN1, P_COL_SN2, P_COL_TOMH, P_COL_TOML, P_COL_CYM, P_COL_CH, P_COL_OH, P_COL_FM,
+    /* VIBE mode (not on the Impact): the reverb (its sends: one a pad), the master filter */
+    P_VIBE, P_FILT_CUT, P_FILT_RES, P_FILT_TYPE, P_REV_DECAY, P_REV_RETURN,
+    P_SEND_KICK, P_SEND_SN1, P_SEND_SN2, P_SEND_TOM, P_SEND_CYM, P_SEND_CH, P_SEND_OH, P_SEND_FM,
     /* the sequencer */
     P_SWING, P_RANDOM, P_DIV, P_TEMPO, P_PATTERN,
     NPARAM
 };
 
-enum Kind : uint8_t { K_PCT, K_ONOFF, K_CHOICE, K_SWING, K_BPM, K_PATTERN, K_DB };
+enum Kind : uint8_t { K_PCT, K_ONOFF, K_CHOICE, K_SWING, K_BPM, K_PATTERN, K_DB, K_FTYPE };
 
 struct ParamDef {
     const char *id;       /* the host's id (stable: saved projects) */

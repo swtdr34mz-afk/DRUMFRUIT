@@ -69,6 +69,7 @@ set(DRUMFRUIT_SOURCES
     src/ui/Panel.cpp
     src/ui/Render.cpp
     dsp/Engine.cpp
+    dsp/Fx.cpp
     dsp/Voices.cpp
     dsp/Params.cpp
     dsp/Presets.cpp)

@@ -25,6 +25,13 @@ Unofficial: not made, endorsed or supported by Arturia. Its own sounds and patte
 
 Output circuit: **Distortion** (with On) and **Master Volume**. The closed hat chokes the open hat, as on the Impact.
 
+## ORIGINAL | VIBE
+
+Under the orange strip, a plate screwed on (not on the Impact). **ORIGINAL**: the Impact as it is, the plate dimmed
+and silent. **VIBE**: a reverb with a send for each pad (Decay, Return) and a master filter over everything, reverb
+included (Cutoff, Reso, LP 24 dB / BP / HP 24 dB). MIDI CC 74 moves the cutoff around its knob (64 = where the knob
+is), CC 121 sets it back.
+
 ## MIDI
 
 The Impact's own drum map: Kick 36, Snare 1 37, Snare 2 38, Tom Hi 39, Tom Low 40, Cymbal 41, Cowbell 42, Closed Hat 43,

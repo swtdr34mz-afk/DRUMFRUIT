@@ -8,6 +8,7 @@
 #include <atomic>
 #include "Voices.h"
 #include "Pattern.h"
+#include "Fx.h"
 
 namespace df
 {
@@ -23,6 +24,8 @@ public:
     void prepare(float sampleRate);
     void reset();
     void setParam(int p, float v) { par[p] = v; }
+    /* MIDI CC 74 (0..127, 64 the middle): moves the filter's cutoff around its knob, never pins it */
+    void setCc74(int v) { cc74 = v; }
     float param(int p) const { return par[p]; }
 
     /* an instrument played now (MIDI, a pad); the hats: I_CH / I_OH */
@@ -70,6 +73,10 @@ private:
     Rng seqRng{0x51ED2701u};
 
     void collect(const Pattern &pat, long long sFrom, long long sTo, double ppq0, double spb);
-    float renderOne();
+    void renderOne(float &l, float &r);
+    Reverb reverb;
+    MasterFilter filter;
+    float vibeMix = 0.0f;
+    int cc74 = 64;
 };
 } // namespace df

@@ -8,7 +8,11 @@
  * which tom and which of cymbal and cowbell its pad plays (and which the Cym/Cow LEVEL sets). The step buttons, by
  * mode: STEP - the selected instrument's events on the 16 steps of the page shown (COLOR held: Color events), ACCNT -
  * its accents, PTRN - the pattern in the bank, BANK - the bank. << >> page through a longer pattern. A right click on
- * any knob opens the host's menu for its parameter (MIDI learn, automation); it never changes a value. */
+ * any knob opens the host's menu for its parameter (MIDI learn, automation); it never changes a value.
+ *
+ * Under the orange strip: the VIBE strip, a plate screwed on (not on the Impact): ORIGINAL | VIBE, the master filter
+ * (cutoff, resonance, LP / BP / HP) and the reverb (decay, return, a send for each pad). In ORIGINAL it is dimmed and
+ * silent. */
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../PluginProcessor.h"
@@ -18,7 +22,7 @@ namespace dfui
 class Panel : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int W = 1280, H = 920;
+    static constexpr int W = 1280, H = 940;
     explicit Panel(DrumfruitProcessor &);
     ~Panel() override;
     void paint(juce::Graphics &) override;
@@ -41,6 +45,8 @@ private:
     std::vector<Led *> leds;
     Display *display = nullptr;
     Knob *cymLevel = nullptr;
+    std::vector<juce::Component *> vibeParts;     /* the VIBE strip's controls (dimmed in ORIGINAL) */
+    float vibeShown = -1.0f;
     bool colorHeld = false, shiftHeld = false;
 
     void build();

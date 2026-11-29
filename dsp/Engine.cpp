@@ -59,6 +59,9 @@ void Engine::reset()
     distPre.reset();
     dc.set(sr);
     dc.reset();
+    reverb.prepare(sr);
+    filter.prepare(sr);
+    vibeMix = par[P_VIBE] >= 0.5f ? 1.0f : 0.0f;
     wasPlaying = false;
     nev = 0;
     for (auto &l : lvl)
@@ -159,7 +162,7 @@ void Engine::collect(const Pattern &pat, long long sFrom, long long sTo, double 
     }
 }
 
-float Engine::renderOne()
+void Engine::renderOne(float &outL, float &outR)
 {
     float y[NINST];
     y[I_KICK] = kick.tick(par);
@@ -173,10 +176,12 @@ float Engine::renderOne()
     y[I_CH] = hats.open ? 0.0f : hy;
     y[I_OH] = hats.open ? hy : 0.0f;
     y[I_FM] = fm.tick(par);
-    float sum = 0.0f;
+    float sum = 0.0f, send = 0.0f;
     for (int i = 0; i < NINST; ++i) {
         y[i] *= 0.6f;                  /* the mix's headroom: ten drums at once stay in range */
         sum += y[i];
+        float sv = par[sendParam(i)];
+        send += y[i] * sv * sv;
         float a = std::fabs(y[i]);
         lvl[i] = a > lvl[i] ? a : lvl[i] * 0.9997f;
     }
@@ -191,14 +196,34 @@ float Engine::renderOne()
     distMix += (want - distMix) * 0.002f;
     float o = sum + (d - sum) * distMix;
     o = dc.tick(o);
+    float l = o, r = o;
+    /* VIBE: the reverb (the sends, after the distortion's dry mix) and the master filter over it all; ORIGINAL:
+     * neither (they fade out, and once out the dry signal passes untouched) */
+    float vw = par[P_VIBE] >= 0.5f ? 1.0f : 0.0f;
+    vibeMix += (vw - vibeMix) * 0.002f;
+    if (vibeMix < 1e-4f && vw == 0.0f)
+        vibeMix = 0.0f;
+    if (vibeMix > 0.0f) {
+        float rl, rr;
+        reverb.setDecay(par[P_REV_DECAY]);
+        reverb.tick(send, rl, rr);
+        float ret = par[P_REV_RETURN];
+        float wl = l + rl * ret * ret * 1.4f, wr = r + rr * ret * ret * 1.4f;
+        float cut = clampf(par[P_FILT_CUT] + (float)(cc74 - 64) / 127.0f, 0.0f, 1.0f);
+        filter.set(stepOf(P_FILT_TYPE, par[P_FILT_TYPE]), cut, par[P_FILT_RES]);
+        filter.tick(wl, wr);
+        l += (wl - l) * vibeMix;
+        r += (wr - r) * vibeMix;
+    }
     float gt = par[P_MASTER] * par[P_MASTER] * 2.0f;
     gainSm += (gt - gainSm) * 0.002f;
-    o *= gainSm;
     /* the output stage: clean up to 0.7, then a soft knee to 1.0 (a crowd of hits saturates, never clips) */
-    float a = std::fabs(o);
-    if (a > 0.7f)
-        o = std::copysign(0.7f + 0.3f * std::tanh((a - 0.7f) / 0.3f), o);
-    return o;
+    auto stage = [](float v) {
+        float a = std::fabs(v);
+        return a > 0.7f ? std::copysign(0.7f + 0.3f * std::tanh((a - 0.7f) / 0.3f), v) : v;
+    };
+    outL = stage(l * gainSm);
+    outR = stage(r * gainSm);
 }
 
 void Engine::process(float *L, float *R, int n, const Transport &t)
@@ -268,16 +293,21 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
                 play(ev[e].inst, ev[e].h);
             ++e;
         }
-        float o = renderOne();
+        float l, r;
+        renderOne(l, r);
         if (clickEnv.v > 1e-5f) {
             clickPh += clickHz / sr;
             clickPh -= std::floor(clickPh);
             float v = par[P_METRO_VOL];
-            o += 0.4f * v * v * std::sin(TAU * clickPh) * clickEnv.tick();
+            float c = 0.4f * v * v * std::sin(TAU * clickPh) * clickEnv.tick();
+            l += c;
+            r += c;
         }
-        L[s] = o;
-        if (R)
-            R[s] = o;
+        if (R) {
+            L[s] = l;
+            R[s] = r;
+        } else
+            L[s] = 0.5f * (l + r);
     }
     for (int i = 0; i < NINST; ++i)
         meter[i].store(lvl[i]);

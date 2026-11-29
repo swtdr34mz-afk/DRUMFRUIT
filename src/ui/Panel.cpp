@@ -669,6 +669,39 @@ void Panel::build()
         pads.push_back(p);
     }
     display = add<Display>(proc);
+
+    /* the VIBE strip */
+    auto *vibe = btn(150, 893, 54, 28, "VIBE", true);
+    vibe->textColour = juce::Colour(0xffffb347);
+    vibe->litColour = [] { return juce::Colour(0xffffa030); };
+    vibe->lit = [this] { return proc.param(P_VIBE)->getValue() >= 0.5f ? 0.9f : 0.0f; };
+    vibe->onDown = [this] {
+        auto *pp = proc.param(P_VIBE);
+        pp->beginChangeGesture();
+        pp->setValueNotifyingHost(pp->getValue() >= 0.5f ? 0.0f : 1.0f);
+        pp->endChangeGesture();
+    };
+    vibeParts.push_back(knob(P_FILT_CUT, 252, 890, 34.0f));
+    vibeParts.push_back(knob(P_FILT_RES, 318, 890, 28.0f));
+    auto *ft = btn(380, 890, 40, 22, "Type");
+    ft->onDown = [this] {
+        auto *pp = proc.param(P_FILT_TYPE);
+        int t = (stepOf(P_FILT_TYPE, pp->getValue()) + 1) % NFTYPE;
+        pp->beginChangeGesture();
+        pp->setValueNotifyingHost((float)t / (float)(NFTYPE - 1));
+        pp->endChangeGesture();
+    };
+    vibeParts.push_back(ft);
+    for (int i = 0; i < NFTYPE; i++) {
+        auto *l = add<Led>(418.0f, 876.0f + (float)i * 14.0f, juce::Colour(0xffffa030));
+        l->on = [this, i] { return stepOf(P_FILT_TYPE, proc.param(P_FILT_TYPE)->getValue()) == i; };
+        leds.push_back(l);
+        vibeParts.push_back(l);
+    }
+    vibeParts.push_back(knob(P_REV_DECAY, 512, 890, 28.0f));
+    vibeParts.push_back(knob(P_REV_RETURN, 574, 890, 28.0f));
+    for (int i = 0; i < 8; i++)
+        vibeParts.push_back(knob(P_SEND_KICK + i, 670.0f + (float)i * 68.0f, 889.0f, 26.0f));
 }
 
 void Panel::poll()
@@ -687,6 +720,12 @@ void Panel::poll()
         pads[(size_t)i]->setGlow(juce::jlimit(0.0f, 1.0f, m * 5.0f));
     }
     display->update();
+    float v = proc.param(P_VIBE)->getValue() >= 0.5f ? 1.0f : 0.0f;
+    if (v != vibeShown) {
+        vibeShown = v;
+        for (auto *p : vibeParts)
+            p->setAlpha(v > 0.5f ? 1.0f : 0.45f);
+    }
 }
 
 /* ============================================================================ the printed panel === */
@@ -848,6 +887,52 @@ void Panel::renderBackground(float sc)
         juce::PathStrokeType(0.9f).createDashedStroke(dash, dash, dl, 2);
         g.fillPath(dash);
     }
+    /* the VIBE strip: a graphite plate screwed on under the orange strip */
+    {
+        auto plate = juce::Rectangle<float>(100, 853, 1082, 76);
+        g.setColour(juce::Colours::black.withAlpha(0.22f));
+        g.fillRoundedRectangle(plate.translated(1.2f, 2.0f).expanded(0.6f), 4.0f);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff34363a), plate.getX(), plate.getY(), juce::Colour(0xff222326), plate.getX(), plate.getBottom(), false));
+        g.fillRoundedRectangle(plate, 3.5f);
+        /* its brushed grain, its lit top edge */
+        juce::Random rr(4711);
+        for (int i = 0; i < 260; i++) {
+            float y = plate.getY() + 2.0f + rr.nextFloat() * (plate.getHeight() - 4.0f);
+            float x = plate.getX() + rr.nextFloat() * plate.getWidth(), l = 20.0f + rr.nextFloat() * 120.0f;
+            g.setColour(juce::Colours::white.withAlpha(0.012f + 0.02f * rr.nextFloat()));
+            g.drawLine(x, y, juce::jmin(plate.getRight() - 2.0f, x + l), y, 0.4f);
+        }
+        g.setColour(juce::Colours::white.withAlpha(0.18f));
+        g.drawLine(plate.getX() + 3, plate.getY() + 0.6f, plate.getRight() - 3, plate.getY() + 0.6f, 0.8f);
+        /* its four screws */
+        for (auto pt : {juce::Point<float>(108, 861), juce::Point<float>(1174, 861), juce::Point<float>(108, 921), juce::Point<float>(1174, 921)}) {
+            auto s = juce::Rectangle<float>(7.0f, 7.0f).withCentre(pt);
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xffb9bbbe), s.getX(), s.getY(), juce::Colour(0xff55575b), s.getRight(), s.getBottom(), false));
+            g.fillEllipse(s);
+            g.setColour(juce::Colour(0xff2a2b2d));
+            float a = jitter((uint32_t)(pt.x * 7 + pt.y), 1) * 0.8f;
+            g.drawLine(pt.x - 2.4f * std::cos(a), pt.y - 2.4f * std::sin(a), pt.x + 2.4f * std::cos(a), pt.y + 2.4f * std::sin(a), 1.0f);
+            g.drawLine(pt.x + 2.4f * std::sin(a), pt.y - 2.4f * std::cos(a), pt.x - 2.4f * std::sin(a), pt.y + 2.4f * std::cos(a), 1.0f);
+        }
+        const juce::Colour LT(0xffd9d6cf), AMB(0xffffb347);
+        text(g, "ORIGINAL | VIBE", 150, 866, 7.5f, LT, true, 90);
+        text(g, "MASTER FILTER", 333, 864, 8.0f, AMB, true, 160);
+        text(g, "Cutoff", 252, 917, 8.0f, LT, true, 60);
+        text(g, "Reso", 318, 917, 8.0f, LT, true, 60);
+        const char *FT[3] = {"LP", "BP", "HP"};
+        for (int i = 0; i < 3; i++)
+            text(g, FT[i], 438, 876.0f + (float)i * 14.0f, 7.5f, LT, true, 24);
+        g.setColour(LT.withAlpha(0.25f));
+        g.drawLine(463, 862, 463, 920, 0.8f);
+        text(g, "REVERB", 543, 864, 8.0f, AMB, true, 100);
+        text(g, "Decay", 512, 917, 8.0f, LT, true, 60);
+        text(g, "Return", 574, 917, 8.0f, LT, true, 60);
+        g.drawLine(622, 862, 622, 920, 0.8f);
+        text(g, "REVERB SEND", 908, 864, 8.0f, AMB, true, 160);
+        const char *SN[8] = {"Kick", "Snare 1", "Snare 2", "Toms", "Cym / Cow", "Cl Hat", "Op Hat", "FM"};
+        for (int i = 0; i < 8; i++)
+            text(g, SN[i], 670.0f + (float)i * 68.0f, 917, 8.0f, LT, true, 66);
+    }
     /* the knobs' labels and scales */
     struct KL {
         float x, y;
@@ -873,11 +958,12 @@ void Panel::renderBackground(float sc)
             continue;
         /* the scale: 21 ticks round it, longer at both ends and the middle */
         auto c = k->getBounds().toFloat().getCentre();
-        float r0 = k->d * 0.5f + 4.0f;
-        g.setColour(k->param == proc.param(P_DIST) ? juce::Colour(0xff3a1c0c) : INK);
+        const bool onPlate = c.y > 850.0f;
+        float r0 = k->d * 0.5f + (onPlate ? 2.5f : 4.0f);
+        g.setColour(k->param == proc.param(P_DIST) ? juce::Colour(0xff3a1c0c) : onPlate ? juce::Colour(0xffb8b5ae) : INK);
         for (int i = 0; i <= 20; i++) {
             float a = -KNOB_ARC + (float)i * KNOB_ARC / 10.0f;
-            float len = (i == 0 || i == 10 || i == 20) ? 7.5f : 5.0f;
+            float len = ((i == 0 || i == 10 || i == 20) ? 7.5f : 5.0f) * (onPlate ? 0.6f : 1.0f);
             g.drawLine(c.x + std::sin(a) * r0, c.y - std::cos(a) * r0, c.x + std::sin(a) * (r0 + len), c.y - std::cos(a) * (r0 + len), 1.0f);
         }
     }
@@ -901,14 +987,14 @@ void Panel::renderBackground(float sc)
         for (int i = 0; i < 8; i++)
             text(g, COLN[i], PADX[i], 836, 10.0f, juce::Colour(0xff2b1a10), true);
     }
-    text(g, "swtdr34mz", 1206, 890, 8.5f, INK_LIGHT, true, 80);
+    text(g, "swtdr34mz", 1218, 924, 8.5f, INK_LIGHT, true, 80);
     /* the print worn a little where hands go, then dust and scratches on the paint */
     drawScratches(g, {30, 30, 1220, 860}, 26, 909u, true);
     {
         /* fewer specks on the display's glass (they show more on black) */
         juce::Graphics::ScopedSaveState s(g);
         g.excludeClipRegion(juce::Rectangle<int>(72, 25, 551, 134));
-        drawDust(g, {20, 20, 1240, 880}, 420, 313u, sc);
+        drawDust(g, {20, 20, 1240, 900}, 440, 313u, sc);
     }
     drawDust(g, {74, 27, 547, 130}, 14, 919u, sc);
     bgScale = sc;

@@ -179,6 +179,60 @@ int main()
         }
     }
 
+    /* VIBE: ORIGINAL is untouched by the sends and the filter; the reverb rings on (stereo) and ends; the filter
+     * filters; nothing runs away at the extremes */
+    {
+        Engine &en = *e;
+        auto hit = [&](bool vibe, float send, float cut, int type, float res, float decay, std::vector<float> &L, std::vector<float> &R, float secs) {
+            en.prepare(48000.0f);
+            en.setParam(P_VIBE, vibe ? 1.0f : 0.0f);
+            for (int i = 0; i < NINST; ++i) en.setParam(sendParam(i), send);
+            en.setParam(P_FILT_CUT, cut);
+            en.setParam(P_FILT_TYPE, type / 2.0f);
+            en.setParam(P_FILT_RES, res);
+            en.setParam(P_REV_DECAY, decay);
+            Hit h;
+            en.play(I_SN1, h);
+            en.play(I_KICK, h);
+            int n = (int)(48000 * secs);
+            L.assign((size_t)n, 0.0f);
+            R.assign((size_t)n, 0.0f);
+            Transport t;
+            for (int i = 0; i < n; i += 256) en.process(L.data() + i, R.data() + i, std::min(256, n - i), t);
+        };
+        auto rms = [](const std::vector<float> &x, size_t a, size_t b) {
+            double s = 0; for (size_t i = a; i < b; ++i) s += (double)x[i] * x[i]; return std::sqrt(s / (double)(b - a)); };
+        std::vector<float> l0, r0, l1, r1;
+        hit(false, 1.0f, 0.1f, 0, 1.0f, 1.0f, l0, r0, 2.0f);
+        auto ref = renderHit(48000.0f, I_SN1, Hit(), 0.0f, en);   /* (just a reset) */
+        std::vector<float> l2, r2;
+        hit(false, 0.0f, 1.0f, 0, 0.0f, 0.5f, l2, r2, 2.0f);
+        float d = 0; for (size_t i = 0; i < l0.size(); ++i) d = std::max(d, std::fabs(l0[i] - l2[i]));
+        CHECK(d < 1e-6f, "ORIGINAL changed by the VIBE settings: %g", d);
+        hit(true, 1.0f, 1.0f, 0, 0.0f, 0.6f, l1, r1, 6.0f);
+        float tailDry = (float)rms(l2, 48000, 96000), tailWet = (float)rms(l1, 48000, 96000);
+        std::printf("  reverb: early %.4f, 1..2 s %.4f (dry %.5f)\n", (float)rms(l1, 4800, 24000), tailWet, tailDry);
+        CHECK(tailWet > 0.002f && tailWet > tailDry * 5.0f, "no reverb tail: %.5f vs %.5f", tailWet, tailDry);
+        float sideDiff = 0; for (size_t i = 24000; i < 96000; ++i) sideDiff = std::max(sideDiff, std::fabs(l1[i] - r1[i]));
+        CHECK(sideDiff > 0.001f, "the reverb is not stereo");
+        CHECK(rms(l1, l1.size() - 24000, l1.size()) < 0.0005, "the reverb does not end: %.5f", rms(l1, l1.size() - 24000, l1.size()));
+        /* the low pass closed: the snare's noise gone; the high pass: the kick's body gone */
+        std::vector<float> lpL, lpR, hpL, hpR, opL, opR;
+        hit(true, 0.0f, 1.0f, 0, 0.0f, 0.5f, opL, opR, 0.5f);
+        hit(true, 0.0f, 0.25f, 0, 0.0f, 0.5f, lpL, lpR, 0.5f);
+        hit(true, 0.0f, 0.55f, 2, 0.0f, 0.5f, hpL, hpR, 0.5f);
+        CHECK(rms(lpL, 0, lpL.size()) < rms(opL, 0, opL.size()) * 0.8, "the low pass does not filter");
+        CHECK(rms(hpL, 0, hpL.size()) < rms(opL, 0, opL.size()) * 0.6, "the high pass does not filter");
+        for (int ty = 0; ty < 3; ++ty) {
+            std::vector<float> xl, xr;
+            hit(true, 1.0f, 0.5f, ty, 1.0f, 1.0f, xl, xr, 3.0f);
+            float pk = 0; bool fin = true;
+            for (float v : xl) { pk = std::max(pk, std::fabs(v)); if (!std::isfinite(v)) fin = false; }
+            CHECK(fin && pk < 1.01f, "filter type %d at full resonance: peak %.3f", ty, pk);
+        }
+        (void)ref;
+    }
+
     if (fails) { std::printf("%d failed\n", fails); return 1; }
     std::printf("all engine tests passed\n");
     return 0;

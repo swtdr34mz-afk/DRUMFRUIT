@@ -2,7 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
 /* A picture of the editor (a PNG), without a window: for checking the panel's drawing - and the plugin's basics on
  * the way: it plays a bar, its state is saved and loaded again, and a right click on every knob changes nothing.
- *   DrumfruitShot out.png [scale] */
+ *   DrumfruitShot out.png [scale] [vibe] */
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
@@ -30,6 +30,18 @@ int main(int argc, char **argv)
     proc.setStateInformation(st.getData(), (int)st.getSize());
     std::printf("processed: peak %.3f, state %d bytes\n", peak, (int)st.getSize());
 
+    if (argc > 3 && juce::String(argv[3]) == "vibe") {
+        /* the VIBE strip on, a few sends up (for the picture) */
+        auto set = [&](int p, float v) { proc.param(p)->setValueNotifyingHost(v); };
+        set(df::P_VIBE, 1.0f);
+        set(df::P_SEND_SN1, 0.55f);
+        set(df::P_SEND_SN2, 0.4f);
+        set(df::P_SEND_CYM, 0.3f);
+        set(df::P_SEND_OH, 0.35f);
+        set(df::P_SEND_FM, 0.6f);
+        set(df::P_FILT_CUT, 0.82f);
+        set(df::P_FILT_RES, 0.3f);
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
     ed->setSize(juce::roundToInt(dfui::Panel::W * scale / scale), juce::roundToInt(dfui::Panel::H));
     auto *ded = dynamic_cast<DrumfruitEditor *>(ed.get());

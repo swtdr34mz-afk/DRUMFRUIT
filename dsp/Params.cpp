@@ -13,6 +13,7 @@ const int INST_NOTE[NINST] = {36, 37, 38, 39, 40, 41, 42, 43, 44, 45};
 const int INST_COLOR_NOTE[NINST] = {48, 49, 50, 51, 52, 53, -1, 55, 56, 57};
 
 const char *const DIV_NAME[NDIV] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
+const char *const FTYPE_NAME[NFTYPE] = {"LP", "BP", "HP"};
 const float DIV_BEATS[NDIV] = {0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f};
 
 const ParamDef PARAMS[NPARAM] = {
@@ -54,12 +55,32 @@ const ParamDef PARAMS[NPARAM] = {
     {"col_ch", "Closed Hat Color", "COLOR", 0.0f, K_ONOFF, 2},
     {"col_oh", "Open Hat Color", "COLOR", 0.0f, K_ONOFF, 2},
     {"col_fm", "FM Color", "COLOR", 0.0f, K_ONOFF, 2},
+    {"vibe", "Vibe Mode", "VIBE", 0.0f, K_ONOFF, 2},
+    {"filt_cut", "Filter Cutoff", "CUTOFF", 1.0f, K_PCT, 0},
+    {"filt_res", "Filter Resonance", "RESO", 0.0f, K_PCT, 0},
+    {"filt_type", "Filter Type", "TYPE", 0.0f, K_FTYPE, NFTYPE},
+    {"rev_decay", "Reverb Decay", "DECAY", 0.45f, K_PCT, 0},
+    {"rev_return", "Reverb Return", "RETURN", 0.6f, K_PCT, 0},
+    {"send_kick", "Kick Reverb", "KICK", 0.0f, K_PCT, 0},
+    {"send_sn1", "Snare 1 Reverb", "SNARE 1", 0.0f, K_PCT, 0},
+    {"send_sn2", "Snare 2 Reverb", "SNARE 2", 0.0f, K_PCT, 0},
+    {"send_tom", "Toms Reverb", "TOMS", 0.0f, K_PCT, 0},
+    {"send_cym", "Cym/Cow Reverb", "CYM / COW", 0.0f, K_PCT, 0},
+    {"send_ch", "Closed Hat Reverb", "CL HAT", 0.0f, K_PCT, 0},
+    {"send_oh", "Open Hat Reverb", "OP HAT", 0.0f, K_PCT, 0},
+    {"send_fm", "FM Reverb", "FM", 0.0f, K_PCT, 0},
     {"swing", "Swing", "SWING", 0.0f, K_SWING, 0},
     {"random", "Randomness", "RANDOM", 0.0f, K_PCT, 0},
     {"division", "Time Division", "TIME DIV", 0.5f, K_CHOICE, NDIV},
     {"tempo", "Tempo (internal)", "TEMPO", (120.0f - 30.0f) / 270.0f, K_BPM, 0},
     {"pattern", "Pattern", "PATTERN", 0.0f, K_PATTERN, NPATTERN},
 };
+
+int sendParam(int inst)
+{
+    static const int S[NINST] = {P_SEND_KICK, P_SEND_SN1, P_SEND_SN2, P_SEND_TOM, P_SEND_TOM, P_SEND_CYM, P_SEND_CYM, P_SEND_CH, P_SEND_OH, P_SEND_FM};
+    return S[inst];
+}
 
 int colorParam(int i)
 {
@@ -75,6 +96,7 @@ void paramText(int p, float v, char *out, int n)
     case K_PCT: std::snprintf(out, (size_t)n, "%d", (int)std::lround(v * 100.0f)); break;
     case K_ONOFF: std::snprintf(out, (size_t)n, "%s", v >= 0.5f ? "ON" : "OFF"); break;
     case K_CHOICE: std::snprintf(out, (size_t)n, "%s", DIV_NAME[stepOf(p, v)]); break;
+    case K_FTYPE: std::snprintf(out, (size_t)n, "%s", FTYPE_NAME[stepOf(p, v)]); break;
     case K_SWING: std::snprintf(out, (size_t)n, "%d%%", (int)std::lround(swingOf(v) * 100.0f)); break;
     case K_BPM: std::snprintf(out, (size_t)n, "%.1f BPM", bpmOf(v)); break;
     case K_PATTERN: {

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
 /* The demo, without a host: every instrument (plain, then with Color), then the factory patterns of bank A, two
- * bars each, into a WAV file (48 kHz, 24 bit, stereo). Prints where each part starts.
+ * bars each, then the VIBE mode (its reverb and filter sweeps), into a WAV file (48 kHz, 24 bit, stereo). Prints where each part starts.
  *   render_demo out.wav [bpm] */
 #include "Engine.h"
 #include "Presets.h"
@@ -13,7 +13,7 @@
 
 using namespace df;
 
-static void writeWav(const char *path, const std::vector<float> &x, int sr)
+static void writeWav(const char *path, const std::vector<float> &x, const std::vector<float> &xr, int sr)
 {
     FILE *f = std::fopen(path, "wb");
     if (!f) { std::perror(path); std::exit(1); }
@@ -23,13 +23,13 @@ static void writeWav(const char *path, const std::vector<float> &x, int sr)
     std::fwrite("RIFF", 1, 4, f); u32(36 + bytes); std::fwrite("WAVEfmt ", 1, 8, f);
     u32(16); u16(1); u16(2); u32((uint32_t)sr); u32((uint32_t)sr * 6); u16(6); u16(24);
     std::fwrite("data", 1, 4, f); u32(bytes);
-    for (float v : x) {
-        float c = v > 0.999f ? 0.999f : (v < -0.999f ? -0.999f : v);
-        int32_t s = (int32_t)(c * 8388607.0f);
-        unsigned char b[3] = {(unsigned char)(s & 255), (unsigned char)((s >> 8) & 255), (unsigned char)((s >> 16) & 255)};
-        std::fwrite(b, 1, 3, f);
-        std::fwrite(b, 1, 3, f);
-    }
+    for (size_t i = 0; i < x.size(); ++i)
+        for (float v : {x[i], xr[i]}) {
+            float c = v > 0.999f ? 0.999f : (v < -0.999f ? -0.999f : v);
+            int32_t s = (int32_t)(c * 8388607.0f);
+            unsigned char b[3] = {(unsigned char)(s & 255), (unsigned char)((s >> 8) & 255), (unsigned char)((s >> 16) & 255)};
+            std::fwrite(b, 1, 3, f);
+        }
     std::fclose(f);
 }
 
@@ -41,14 +41,15 @@ int main(int argc, char **argv)
     auto e = std::make_unique<Engine>();
     e->prepare((float)sr);
     loadFactoryPatterns(e->patterns);
-    std::vector<float> x;
+    std::vector<float> x, xr;
     auto run = [&](int samples, Transport *t) {
         size_t at = x.size();
         x.resize(at + (size_t)samples);
+        xr.resize(at + (size_t)samples);
         Transport idle;
         for (int i = 0; i < samples; i += 256) {
             int m = std::min(256, samples - i);
-            e->process(x.data() + at + i, nullptr, m, t ? *t : idle);
+            e->process(x.data() + at + i, xr.data() + at + i, m, t ? *t : idle);
             if (t) t->ppq += m * (t->bpm / 60.0 / sr);
         }
     };
@@ -89,7 +90,50 @@ int main(int argc, char **argv)
         Transport stop;
         run(sr / 3, &stop);
     }
-    writeWav(out, x, sr);
+    /* VIBE: reverb sends and a filter sweep (low pass closed -> open; then high pass, its resonance up) */
+    struct Vibe {
+        const char *pat;
+        int type;
+        float from, to, res;
+    };
+    const Vibe VIBES[] = {{"BUZZ HOUSE", 0, 0.30f, 1.0f, 0.45f}, {"DUB WASP", 2, 0.2f, 0.62f, 0.55f}, {"ELECTRO FM BUG", 1, 0.35f, 0.8f, 0.6f}};
+    for (auto &v : VIBES) {
+        int p = 0;
+        for (int i = 0; i < 16; i++)
+            if (!std::strcmp(e->patterns[i].name, v.pat))
+                p = i;
+        e->reset();
+        e->setParam(P_PATTERN, p / 63.0f);
+        e->setParam(P_DIST_ON, 0.0f);
+        e->setParam(P_SWING, 0.0f);
+        e->setParam(P_VIBE, 1.0f);
+        e->setParam(P_FILT_TYPE, v.type / 2.0f);
+        e->setParam(P_FILT_RES, v.res);
+        e->setParam(P_REV_DECAY, 0.55f);
+        e->setParam(P_REV_RETURN, 0.7f);
+        e->setParam(P_SEND_SN1, 0.6f);
+        e->setParam(P_SEND_SN2, 0.65f);
+        e->setParam(P_SEND_OH, 0.4f);
+        e->setParam(P_SEND_CH, 0.25f);
+        e->setParam(P_SEND_FM, 0.55f);
+        e->setParam(P_SEND_KICK, 0.1f);
+        char line[80];
+        std::snprintf(line, sizeof line, "VIBE: %s, %s sweep with reverb", v.pat, FTYPE_NAME[v.type]);
+        stamp(line);
+        Transport t;
+        t.playing = true;
+        t.bpm = bpm;
+        int total = (int)(16 * 60.0 / bpm * sr);
+        for (int i = 0; i < total; i += 4800) {
+            float f = (float)i / (float)total;
+            float c = f < 0.5f ? v.from + (v.to - v.from) * f * 2.0f : v.to + (v.from - v.to) * (f - 0.5f) * 2.0f;
+            e->setParam(P_FILT_CUT, c);
+            run(std::min(4800, total - i), &t);
+        }
+        Transport stop;
+        run(sr * 3 / 2, &stop);
+    }
+    writeWav(out, x, xr, sr);
     std::printf("%s: %.1f s\n", out, (double)x.size() / sr);
     return 0;
 }

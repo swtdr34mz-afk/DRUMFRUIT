@@ -12,3 +12,5 @@ downloads are built into it, and the website and the Discord post follow.
 - The panel: the Impact's layout in the look of the 1984 edition, rendered (knobs, rubber buttons, backlit pads,
   the display), playable: knobs, pads, Color, Accnt, Type, the step buttons, play/stop, distortion, metronome.
 - A metronome.
+- ORIGINAL | VIBE: in VIBE a reverb (a send for each pad, decay, return) and a master filter (LP / BP / HP, cutoff,
+  resonance; CC 74 around the knob). ORIGINAL stays the Impact, untouched.
