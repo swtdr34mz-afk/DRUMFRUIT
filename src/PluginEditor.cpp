@@ -7,7 +7,7 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
 {
     addAndMakeVisible(panel);
     const double W = dfui::Panel::W, H = dfui::Panel::H;
-    /* as large as fits the screen at most */
+    /* as large as fits the screen at most (and the first time, that large) */
     auto area = juce::Rectangle<int>(0, 0, 1920, 1080);
     if (auto *d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
         area = d->userArea;
@@ -20,7 +20,7 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
     setResizeLimits((int)(W * 0.34), (int)(H * 0.34), (int)(W * fit), (int)(H * fit));
     if (auto *c = getConstrainer())
         c->setFixedAspectRatio(W / H);
-    double s = keptSet ? kept : winsize::last(juce::jmin(fit, 0.75));
+    double s = keptSet ? kept : winsize::last(fit);   /* (the first time: as large as fits - the print reads better) */
     s = juce::jlimit(0.34, fit, s);
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));

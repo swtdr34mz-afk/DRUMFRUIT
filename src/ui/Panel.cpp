@@ -28,11 +28,18 @@ constexpr float KNOB_ARC = 2.618f;           /* +-150 degrees */
 
 float physScale(juce::Graphics &g) { return g.getInternalContext().getPhysicalPixelScaleFactor(); }
 
+/* the print: a size up from the DrumBrute's own so it reads at the window's size (users found it too small); where its
+   place is narrow, squeezed a little rather than cut */
+constexpr float PRINT = 1.15f;
 void text(juce::Graphics &g, const juce::String &s, float cx, float cy, float size, juce::Colour c, bool bold = false, float w = 160.0f)
 {
     g.setColour(c);
+    size *= PRINT;
     g.setFont(font(size, bold));
-    g.drawText(s, juce::Rectangle<float>(cx - w * 0.5f, cy - size, w, size * 2.0f), juce::Justification::centred, false);
+    auto f = g.getCurrentFont();
+    float tw = juce::GlyphArrangement::getStringWidth(f, s);
+    if (tw > w) g.setFont(f.withHorizontalScale(juce::jmax(0.72f, w / tw)));
+    g.drawText(s, juce::Rectangle<float>(cx - w * 0.5f - 20.0f, cy - size, w + 40.0f, size * 2.0f), juce::Justification::centred, false);
 }
 } // namespace
 
