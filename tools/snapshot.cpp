@@ -108,6 +108,73 @@ int main(int argc, char **argv)
         click(160, 618);
         click(stepX(4), 313);
         check(q.patternCopy(0).s[df::I_SN1][4].f & df::S_ON, "the snare's step 5");
+        /* the transport: PLAY starts, STOP stops (the display lies over them: the clicks must go through) */
+        click(446, 100);
+        check(q.internalPlaying(), "PLAY starts the sequencer");
+        click(364, 100);
+        check(!q.internalPlaying(), "STOP stops it");
+        /* SYNC: DAW -> FREE -> PADS -> DAW; PLAY in PADS starts it on its own clock */
+        click(549, 100);
+        check(q.seqMode() == df::SM_FREE, "SYNC: FREE");
+        click(549, 100);
+        check(q.seqMode() == df::SM_PADS, "SYNC: PADS");
+        click(446, 100);
+        check(q.seqMode() == df::SM_FREE && q.internalPlaying(), "PLAY in PADS: FREE, running");
+        click(364, 100);
+        click(549, 100);
+        click(549, 100);
+        check(q.seqMode() == df::SM_DAW, "SYNC: back to DAW");
+        /* a pad: its note goes out to the DAW (note on now, note off a moment later) */
+        {
+            q.setStateInformation(nullptr, 0);
+            click(282, 772);
+            juce::AudioBuffer<float> b(2, 512);
+            int ons = 0, offsN = 0;
+            for (int i = 0; i < 12; i++) {
+                juce::MidiBuffer m;
+                b.clear();
+                q.processBlock(b, m);
+                for (const auto ev : m) {
+                    auto msg = ev.getMessage();
+                    if (msg.isNoteOn() && msg.getNoteNumber() == df::INST_NOTE[df::I_KICK]) ons++;
+                    if (msg.isNoteOff() && msg.getNoteNumber() == df::INST_NOTE[df::I_KICK]) offsN++;
+                }
+            }
+            check(ons == 1 && offsN == 1, "a pad sends its note out (on and off)");
+        }
+        /* PADS: the DAW plays, the sequencer does not */
+        {
+            struct Head : juce::AudioPlayHead {
+                juce::Optional<PositionInfo> getPosition() const override
+                {
+                    PositionInfo p;
+                    p.setIsPlaying(true);
+                    p.setBpm(120.0);
+                    p.setPpqPosition(0.0);
+                    return p;
+                }
+            } head;
+            DrumfruitProcessor r;
+            r.setPlayConfigDetails(0, 2, 48000.0, 512);
+            r.prepareToPlay(48000.0, 512);
+            r.setPlayHead(&head);
+            auto peakOf = [&]() {
+                juce::AudioBuffer<float> b(2, 512);
+                float pk = 0;
+                for (int i = 0; i < 60; i++) {
+                    juce::MidiBuffer m;
+                    b.clear();
+                    r.processBlock(b, m);
+                    pk = juce::jmax(pk, b.getMagnitude(0, 512));
+                }
+                return pk;
+            };
+            float daw = peakOf();
+            r.setSeqMode(df::SM_PADS);
+            r.prepareToPlay(48000.0, 512);
+            float pads = peakOf();
+            check(daw > 0.05f && pads < 1e-4f, "PADS: the DAW's play does not start the patterns");
+        }
         std::printf("button test: %s\n", fails ? "FAILED" : "all passed");
         if (fails)
             return 1;

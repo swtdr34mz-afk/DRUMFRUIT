@@ -4,6 +4,12 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 1.0.2
+- Fixed: Play, Stop, Rec and Sync work again (the display lay over them and took the clicks)
+- SYNC now has three settings: SYNC (the sequencer follows your DAW), FREE (its own clock, Play/Stop), PADS (no sequencer at all - the pads and MIDI notes just play the drums)
+- The pads send MIDI notes out, so you can record what you play on them straight into a DAW track (drum map 36-45, Color 48-57, accent = velocity 127)
+- The downloads carry the version in their name
+
 ## 1.0.1
 - New knobs: a knurled collar under each cap, a soft-touch top, the pointer engraved and filled with paint
 - Every knob shows its own years of use: grips polished by fingers, pointer paint rubbed thin, grime in the grooves, a nick or two, fine scratches from turning, dust

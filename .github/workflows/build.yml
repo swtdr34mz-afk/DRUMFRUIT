@@ -20,7 +20,6 @@ env:
     libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev
     libxcomposite-dev libxrender-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
   PRODUCT: DRUMFRUIT INSECT
-  ZIP: DRUMFRUIT-INSECT
 
 jobs:
   # the engine's tests (tests/engine_tests.cpp): every instrument at three rates, the kick and toms in tune, the
@@ -59,6 +58,10 @@ jobs:
       - name: dependencies (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq $LINUX_DEPS
+
+      - name: the downloads' name (with the version)
+        shell: bash
+        run: echo "ZIP=DRUMFRUIT-INSECT-$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"
 
       - name: configure
         shell: bash

@@ -9,8 +9,8 @@ Unofficial: not made, endorsed or supported by Arturia. Its own sounds and patte
 
 ## Download
 
-[Releases](https://github.com/swtdr34mz-afk/DRUMFRUIT/releases/latest): `DRUMFRUIT-INSECT-Windows.zip` (the VST3),
-`DRUMFRUIT-INSECT-macOS.zip` (VST3, AU, app), `DRUMFRUIT-INSECT-Linux.tar.gz` (VST3, LV2, app).
+[Releases](https://github.com/swtdr34mz-afk/DRUMFRUIT/releases/latest): `DRUMFRUIT-INSECT-<version>-Windows.zip` (the VST3),
+`DRUMFRUIT-INSECT-<version>-macOS.zip` (VST3, AU, app), `DRUMFRUIT-INSECT-<version>-Linux.tar.gz` (VST3, LV2, app).
 
 **Windows:** the folder `DRUMFRUIT INSECT.vst3` into `C:\\Program Files\\Common Files\\VST3\\`.
 **Mac:** `DRUMFRUIT INSECT.vst3` into `~/Library/Audio/Plug-Ins/VST3/`, the `.component` into `~/Library/Audio/Plug-Ins/Components/`, then once in Terminal: `xattr -cr ~/Library/Audio/Plug-Ins/VST3/"DRUMFRUIT INSECT.vst3" ~/Library/Audio/Plug-Ins/Components/"DRUMFRUIT INSECT.component"`.
@@ -45,7 +45,7 @@ is), CC 121 sets it back.
 
 The Impact's own drum map: Kick 36, Snare 1 37, Snare 2 38, Tom Hi 39, Tom Low 40, Cymbal 41, Cowbell 42, Closed Hat 43,
 Open Hat 44, FM Drum 45. The same instrument with Color: 12 higher (48 ... 57; the cowbell has none). Velocity 100 and
-up plays the accent.
+up plays the accent. The pads send their notes out (velocity 127 accented, 96 not), so a DAW can record them.
 
 ## The sequencer
 
@@ -79,7 +79,7 @@ the second button; they let go by themselves), **Erase** and **Copy** arm (they 
 | Touch strip | roller: the selected instrument (and held MIDI notes) rolled at 1/4 .. 1/32; looper: the pattern looped there |
 | Current Track | swing and random for the selected track alone |
 | Rec / Shift + Rec | record pads and MIDI into the pattern (rolls too) / unquantized (blue) |
-| Sync | follow the DAW's transport (lit) or run on its own clock |
+| Sync | SYNC: the sequencer follows the DAW's transport; FREE: its own clock (Play/Stop); PADS: no sequencer, the pads and MIDI just play the drums |
 | Mute / Solo | lit: the group is on and the pads put instruments in or out (they glow). Shift + Mute/Solo: group cleared |
 | Tap Tempo | tap the tempo (it blinks with the beat) |
 

@@ -47,10 +47,14 @@ enum Param {
     P_SEND_KICK, P_SEND_SN1, P_SEND_SN2, P_SEND_TOM, P_SEND_CYM, P_SEND_CH, P_SEND_OH, P_SEND_FM,
     /* the sequencer */
     P_SWING, P_RANDOM, P_DIV, P_TEMPO, P_PATTERN,
+    /* where the sequencer's clock comes from: the DAW's transport, its own (PLAY), or none (pads and MIDI only) */
+    P_SEQ_MODE,
     NPARAM
 };
 
-enum Kind : uint8_t { K_PCT, K_ONOFF, K_CHOICE, K_SWING, K_BPM, K_PATTERN, K_DB, K_FTYPE };
+enum Kind : uint8_t { K_PCT, K_ONOFF, K_CHOICE, K_SWING, K_BPM, K_PATTERN, K_DB, K_FTYPE, K_SEQMODE };
+enum SeqMode { SM_DAW, SM_FREE, SM_PADS, NSEQMODE };
+extern const char *const SEQMODE_NAME[NSEQMODE];
 
 struct ParamDef {
     const char *id;       /* the host's id (stable: saved projects) */
