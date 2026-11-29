@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
+/* The panel: the DrumBrute Impact's layout, 1280 x 920 units, drawn as the real thing (Render.h). The static parts
+ * - the case's paint, the print, the dust - are one picture, made again only when the size changes; knobs, buttons,
+ * pads, the display and the LEDs are their own components above it.
+ *
+ * Playing it as the Impact: the pads play (with COLOR held: their Color sound; ACCNT mode: accented); TYPE picks
+ * which tom and which of cymbal and cowbell its pad plays (and which the Cym/Cow LEVEL sets). The step buttons, by
+ * mode: STEP - the selected instrument's events on the 16 steps of the page shown (COLOR held: Color events), ACCNT -
+ * its accents, PTRN - the pattern in the bank, BANK - the bank. << >> page through a longer pattern. A right click on
+ * any knob opens the host's menu for its parameter (MIDI learn, automation); it never changes a value.
+ *
+ * Under the orange strip: the VIBE strip, a plate screwed on (not on the Impact): ORIGINAL | VIBE, the master filter
+ * (cutoff, resonance, LP / BP / HP) and the reverb (decay, return, a send for each pad). In ORIGINAL it is dimmed and
+ * silent. */
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "../PluginProcessor.h"
+
+namespace dfui
+{
+class Panel : public juce::Component, private juce::Timer
+{
+public:
+    static constexpr int W = 1280, H = 940;
+    explicit Panel(DrumfruitProcessor &);
+    ~Panel() override;
+    void paint(juce::Graphics &) override;
+    void poll();                                   /* the live parts brought up to date (the timer's work) */
+
+    struct Knob;
+    struct Btn;
+    struct Pad;
+    struct Led;
+    struct Display;
+
+private:
+    DrumfruitProcessor &proc;
+    juce::Image bg;
+    float bgScale = 0.0f;
+    std::vector<std::unique_ptr<juce::Component>> parts;
+    std::vector<Knob *> knobs;
+    std::vector<Btn *> steps;
+    std::vector<Pad *> pads;
+    std::vector<Led *> leds;
+    Display *display = nullptr;
+    Knob *cymLevel = nullptr;
+    std::vector<juce::Component *> vibeParts;     /* the VIBE strip's controls (dimmed in ORIGINAL) */
+    float vibeShown = -1.0f;
+    bool colorHeld = false, shiftHeld = false;
+
+    void build();
+    void renderBackground(float sc);
+    void timerCallback() override { poll(); }
+    void stepPressed(int i);
+    void padPressed(int pad);
+    int padInstrument(int pad) const;
+    float stepLit(int i) const;
+    juce::Colour stepColour(int i) const;
+
+    template <typename T, typename... A> T *add(A &&...a)
+    {
+        auto p = std::make_unique<T>(std::forward<A>(a)...);
+        T *raw = p.get();
+        addAndMakeVisible(*raw);
+        parts.push_back(std::move(p));
+        return raw;
+    }
+};
+
+/* the fonts (Fira Sans) */
+juce::Font font(float size, bool bold = false);
+} // namespace dfui
