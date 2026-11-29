@@ -4,6 +4,11 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 1.0.1
+- New knobs: a knurled collar under each cap, a soft-touch top, the pointer engraved and filled with paint
+- Every knob shows its own years of use: grips polished by fingers, pointer paint rubbed thin, grime in the grooves, a nick or two, fine scratches from turning, dust
+- The window keeps its size: with the project, and a new instance opens as large as you left the last one
+
 ## 1.0.0
 The first release. A 10-voice analog-style drum machine after the Arturia DrumBrute Impact:
 - Kick, Snare 1, Snare 2, Tom Hi/Low, Cymbal, Cowbell, Closed and Open Hat, FM Drum - each with its own Color sound (Drive, Body, Clap, Decay, Cym Tone, CH Decay, Harmonics, Pitch Env) and accents

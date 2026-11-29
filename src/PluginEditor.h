@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
-/* The window: the panel (ui/Panel.h) scaled to the window's size; the window keeps the panel's shape and its size is
- * kept with the project. */
+/* The window: the panel (ui/Panel.h) scaled to the window's size; the window keeps the panel's shape; its size is kept
+ * with the project, and a new instance opens at the size last used. */
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
@@ -18,4 +18,5 @@ public:
 private:
     DrumfruitProcessor &proc;
     dfui::Panel panel;
+    bool sized = false;
 };

@@ -1,24 +1,40 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
 #include "PluginEditor.h"
+#include "WindowSize.h"
 
 DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p)
 {
     addAndMakeVisible(panel);
+    const double W = dfui::Panel::W, H = dfui::Panel::H;
+    /* as large as fits the screen at most */
+    auto area = juce::Rectangle<int>(0, 0, 1920, 1080);
+    if (auto *d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        area = d->userArea;
+    double fit = juce::jlimit(0.4, 2.0, juce::jmin((area.getWidth() - 40) / W, (area.getHeight() - 90) / H));
+    /* the size it was left at - read before the limits below resize the empty window (that resize would overwrite
+     * it with the smallest size); a new instance: the size last used anywhere */
+    const double kept = (double)proc.uiScale.load();
+    const bool keptSet = proc.uiScaleSet.load();
     setResizable(true, true);
-    const double ratio = (double)dfui::Panel::W / (double)dfui::Panel::H;
-    setResizeLimits(dfui::Panel::W / 3, dfui::Panel::H / 3, dfui::Panel::W * 2, dfui::Panel::H * 2);
+    setResizeLimits((int)(W * 0.34), (int)(H * 0.34), (int)(W * fit), (int)(H * fit));
     if (auto *c = getConstrainer())
-        c->setFixedAspectRatio(ratio);
-    float s = juce::jlimit(0.34f, 2.0f, proc.uiScale.load());
-    setSize((int)std::lround(dfui::Panel::W * s), (int)std::lround(dfui::Panel::H * s));
+        c->setFixedAspectRatio(W / H);
+    double s = keptSet ? kept : winsize::last(juce::jmin(fit, 0.75));
+    s = juce::jlimit(0.34, fit, s);
+    sized = true;
+    setSize((int)std::lround(W * s), (int)std::lround(H * s));
 }
 
 void DrumfruitEditor::resized()
 {
     float s = (float)getWidth() / (float)dfui::Panel::W;
     panel.setTransform(juce::AffineTransform::scale(s));
+    if (!sized)
+        return;
     proc.uiScale = s;
+    proc.uiScaleSet = true;
+    winsize::remember((double)s);
 }
 
 juce::AudioProcessorEditor *DrumfruitProcessor::createEditor() { return new DrumfruitEditor(*this); }
