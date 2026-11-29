@@ -112,6 +112,20 @@ int main(int argc, char **argv)
         if (fails)
             return 1;
     }
+    {
+        /* the window's size: kept with the project */
+        DrumfruitProcessor a;
+        std::unique_ptr<juce::AudioProcessorEditor> ea(a.createEditor());
+        ea->setSize(1000, (int)std::lround(1000.0 * dfui::Panel::H / dfui::Panel::W));
+        juce::MemoryBlock mb;
+        a.getStateInformation(mb);
+        DrumfruitProcessor b;
+        b.setStateInformation(mb.getData(), (int)mb.getSize());
+        std::unique_ptr<juce::AudioProcessorEditor> eb(b.createEditor());
+        std::printf("window size kept: %d (want 1000)\n", eb->getWidth());
+        if (std::abs(eb->getWidth() - 1000) > 2)
+            return 1;
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
     ed->setSize(juce::roundToInt(dfui::Panel::W * scale / scale), juce::roundToInt(dfui::Panel::H));
     auto *ded = dynamic_cast<DrumfruitEditor *>(ed.get());

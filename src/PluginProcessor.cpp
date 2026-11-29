@@ -355,6 +355,8 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     for (int i : songCopy())
         sg.add(juce::String(i));
     xml->setAttribute("song", sg.joinIntoString(","));
+    xml->setAttribute("uiScale", (double)uiScale.load());
+    xml->setAttribute("uiScaleSet", uiScaleSet.load());
     copyXmlToBinary(*xml, destData);
 }
 
@@ -391,6 +393,12 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
                 song.push_back(juce::jlimit(0, NPATTERN - 1, s.getIntValue()));
     }
     xml->removeAttribute("song");
+    if (xml->hasAttribute("uiScale")) {
+        uiScale = (float)xml->getDoubleAttribute("uiScale", 0.75);
+        uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
+    }
+    xml->removeAttribute("uiScale");
+    xml->removeAttribute("uiScaleSet");
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
 }
 

@@ -49,6 +49,7 @@ public:
     enum Mode { M_SONG, M_BANK, M_PTRN, M_STEP, M_ACCNT };
     std::atomic<int> uiMode{M_STEP}, selInst{df::I_KICK}, tomType{0}, cymType{0}, page{0};
     std::atomic<float> uiScale{0.75f};
+    std::atomic<bool> uiScaleSet{false};
     /* the sequencer's live controls from the panel (the engine's Live, set each block) */
     std::atomic<bool> recording{false}, unquantized{false}, followHost{true}, atEnd{true}, rollerMode{true};
     std::atomic<bool> muteOn{false}, soloOn{false};
