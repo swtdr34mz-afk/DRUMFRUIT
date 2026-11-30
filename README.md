@@ -86,6 +86,13 @@ the second button; they let go by themselves), **Erase** and **Copy** arm (they 
 Right-click a knob: the DAW's own menu for it (MIDI learn, automation). Shift key + drag: fine. Double-click: its
 default. The project keeps everything: sounds, the 64 patterns, the song.
 
+## Phone remote
+
+**PHONE** (the small key above Erase): switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets
+PLAY, the pattern, the four repeats of the touch strip (held), Roller / Looper, Swing and Random, a mute for every
+instrument, the levels and the mix (filter, reverb, distortion, accent, master). No pads to play on the phone: the
+Wi-Fi is not tight enough for that. Nothing to install; *New link* makes old codes stop working.
+
 ## Building
 
 ```

@@ -72,9 +72,10 @@ set(DRUMFRUIT_SOURCES
     dsp/Fx.cpp
     dsp/Voices.cpp
     dsp/Params.cpp
-    dsp/Presets.cpp)
+    dsp/Presets.cpp
+    swtd-remote/SwtdRemote.cpp)
 target_sources(Drumfruit PRIVATE ${DRUMFRUIT_SOURCES})
-target_include_directories(Drumfruit PRIVATE dsp src)
+target_include_directories(Drumfruit PRIVATE dsp src swtd-remote)
 
 target_compile_definitions(Drumfruit PUBLIC
     JUCE_WEB_BROWSER=0
@@ -99,7 +100,7 @@ option(DRUMFRUIT_SNAPSHOT "build DrumfruitShot, the editor's picture" OFF)
 if(DRUMFRUIT_SNAPSHOT)
     juce_add_console_app(DrumfruitShot PRODUCT_NAME "DrumfruitShot")
     target_sources(DrumfruitShot PRIVATE tools/snapshot.cpp ${DRUMFRUIT_SOURCES})
-    target_include_directories(DrumfruitShot PRIVATE dsp src)
+    target_include_directories(DrumfruitShot PRIVATE dsp src swtd-remote)
     target_compile_definitions(DrumfruitShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(DrumfruitShot PRIVATE DrumfruitData juce::juce_audio_utils juce::juce_recommended_config_flags)
