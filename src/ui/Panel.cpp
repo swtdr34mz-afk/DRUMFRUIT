@@ -1560,4 +1560,13 @@ void Panel::paint(juce::Graphics &g)
         renderBackground(bucket(density));
     g.drawImage(bg, getLocalBounds().toFloat());
 }
+
+juce::AudioProcessorParameter *Panel::tipParam(juce::Component &c, juce::String &label)
+{
+    if (auto *k = dynamic_cast<Knob *>(&c)) return k->param;
+    if (auto *b = dynamic_cast<Btn *>(&c)) label = b->label;
+    if (auto *p = dynamic_cast<Pad *>(&c)) label = p->name;
+    return nullptr;
+}
+
 } // namespace dfui

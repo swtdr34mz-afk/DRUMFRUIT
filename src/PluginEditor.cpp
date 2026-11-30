@@ -24,10 +24,19 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
     s = juce::jlimit(0.34, fit, s);
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
+    addAndMakeVisible(help);
+    help.place(0.468f, 0.078f, 0.012f);
+    tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
+        juce::ignoreUnused(c, pt);
+        swtd::Found f;
+        juce::String l; f.param = dfui::Panel::tipParam(c, l); f.label = l;
+        return f;
+    });
 }
 
 void DrumfruitEditor::resized()
 {
+    help.place(0.468f, 0.078f, 0.012f);
     float s = (float)getWidth() / (float)dfui::Panel::W;
     panel.setTransform(juce::AffineTransform::scale(s));
     if (!sized)
