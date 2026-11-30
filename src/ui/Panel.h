@@ -39,6 +39,7 @@ private:
     juce::Image bg;
     float bgScale = 0.0f;
     std::vector<std::unique_ptr<juce::Component>> parts;
+    std::unique_ptr<juce::Component> phone;
     std::vector<Knob *> knobs;
     std::vector<Btn *> steps;
     std::vector<Pad *> pads;

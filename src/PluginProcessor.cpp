@@ -104,6 +104,52 @@ DrumfruitProcessor::DrumfruitProcessor()
     loadFactoryPatterns(engine.patterns);
     for (int i = 0; i < NPATTERN; ++i)
         saved[(size_t)i] = engine.patterns[i];
+    setupRemote();
+}
+
+/* the phone remote: what a phone on the Wi-Fi gets (no pads to play: the Wi-Fi is not tight enough for that) */
+void DrumfruitProcessor::setupRemote()
+{
+    using K = swtd::remote::Kind;
+    remote.addValue("play", "Play", "PERFORM", K::toggle, [this] { return internalPlay.load() || hostPlaying.load() ? 1.0f : 0.0f; },
+                    [this](float v) { setInternalPlay(v >= 0.5f); });
+    remote.addParam("pattern", "Pattern", "PERFORM", K::choice);
+    static const char *const REP[4] = {"Repeat 1/4", "Repeat 1/8", "Repeat 1/16", "Repeat 1/32"};
+    for (int z = 0; z < 4; ++z)
+        remote.addValue("rep" + juce::String(z), REP[z], "PERFORM", K::hold, [this, z] { return stripZone.load() == z ? 1.0f : 0.0f; },
+                        [this, z](float v) {
+                            if (v >= 0.5f)
+                                stripZone = z;
+                            else if (stripZone.load() == z)
+                                stripZone = -1;
+                        });
+    remote.addValue("looper", "Looper", "PERFORM", K::toggle, [this] { return rollerMode.load() ? 0.0f : 1.0f; },
+                    [this](float v) { rollerMode = v < 0.5f; }, [this] { return juce::String(rollerMode.load() ? "Roller" : "Looper"); });
+    remote.addParam("swing", "Swing", "PERFORM");
+    remote.addParam("random", "Random", "PERFORM");
+    for (int i = 0; i < NINST; ++i)
+        remote.addValue("mute" + juce::String(i), INST_SHORT[i], "MUTES", K::toggle,
+                        [this, i] { return muteOn.load() && (muteMask.load() >> i & 1u) ? 1.0f : 0.0f; },
+                        [this, i](float v) {
+                            uint32_t m = muteOn.load() ? muteMask.load() : 0u;
+                            m = v >= 0.5f ? (m | 1u << i) : (m & ~(1u << i));
+                            muteMask = m;
+                            muteOn = m != 0;
+                        },
+                        [this, i] { return juce::String(muteOn.load() && (muteMask.load() >> i & 1u) ? "MUTED" : INST_SHORT[i]); });
+    for (auto [id, label] : {std::pair{"kick_level", "Kick"}, {"sn1_level", "Snare 1"}, {"sn2_level", "Snare 2"}, {"tom_level", "Toms"},
+                             {"cym_level", "Cymbal"}, {"cow_level", "Cowbell"}, {"ch_level", "Cl Hat"}, {"oh_level", "Op Hat"}, {"fm_level", "FM"}})
+        remote.addParam(id, label, "LEVELS");
+    for (auto [id, label] : {std::pair{"filt_cut", "Cutoff"}, {"filt_res", "Reso"}, {"rev_return", "Reverb"}, {"rev_decay", "Rev Decay"},
+                             {"dist", "Distortion"}, {"accent", "Accent"}, {"master", "Master"}})
+        remote.addParam(id, label, "MIX");
+    remote.addParam("filt_type", "Filter", "MIX", K::choice);
+    remote.addParam("dist_on", "Dist On", "MIX", K::toggle);
+    remote.setStatusGetter([this] {
+        juce::String s = params[P_PATTERN]->getCurrentValueAsText() + " - " + params[P_TEMPO]->getCurrentValueAsText();
+        return s + (internalPlay.load() || hostPlaying.load() ? " - PLAYING" : "");
+    });
+    remote.start();
 }
 
 void DrumfruitProcessor::songAppend(int pattern)

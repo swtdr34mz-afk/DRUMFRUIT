@@ -9,6 +9,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
+#include "SwtdRemote.h"
 
 class DrumfruitProcessor : public juce::AudioProcessor
 {
@@ -80,7 +81,11 @@ public:
     df::Pattern patternCopy(int i) const;
     void setPattern(int i, const df::Pattern &p);
 
+    /* the phone remote (swtd-remote/): PLAY, the pattern, the repeats, the mutes and the mix from a phone on the Wi-Fi */
+    swtd::remote::Remote remote{"DRUMFRUIT INSECT", juce::Colour(0xffff8a1f), this};
+
 private:
+    void setupRemote();
     df::Engine engine;
     juce::RangedAudioParameter *params[df::NPARAM] = {};
     std::atomic<bool> internalPlay{false};

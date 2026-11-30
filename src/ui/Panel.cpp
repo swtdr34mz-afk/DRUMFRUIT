@@ -493,6 +493,10 @@ Panel::Panel(DrumfruitProcessor &p) : proc(p)
 {
     setSize(W, H);
     build();
+    /* PHONE: the phone remote's QR code, a key above Erase */
+    phone = proc.remote.makeButton(juce::Colour(0xff2b2e33), juce::Colour(0xffc0c5cb));
+    phone->setBounds(647, 31, 64, 24);
+    addAndMakeVisible(*phone);
     poll();
     startTimerHz(30);
 }
