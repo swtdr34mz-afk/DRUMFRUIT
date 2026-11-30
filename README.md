@@ -92,6 +92,7 @@ default. The project keeps everything: sounds, the 64 patterns, the song.
 PLAY, the pattern, the four repeats of the touch strip (held), Roller / Looper, Swing and Random, a mute for every
 instrument, the levels and the mix (filter, reverb, distortion, accent, master). No pads to play on the phone: the
 Wi-Fi is not tight enough for that. Nothing to install; *New link* makes old codes stop working.
+**EDIT** on the phone makes it your own page: hide controls, add any other control of the plugin, move and rename them, pick knob / fader / list and make your own tabs (saved on this computer; **DEFAULT** brings the original back).
 
 ## Building
 
