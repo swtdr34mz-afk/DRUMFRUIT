@@ -146,7 +146,8 @@ public:
         auto c = r.translated(0.0f, down ? 0.8f : 0.0f);
         const bool hot = state != Idle || juce::Time::getMillisecondCounter() < flashUntil;
         g.setColour(hot ? lit : text);
-        const float h = c.getHeight(), ax = c.getX() + h * 0.55f, ay = c.getCentreY();
+        /* the icon no taller than 22 px, the word as large as fits beside it */
+        const float h = std::min(c.getHeight(), 22.0f), ax = c.getX() + 4.0f + h * 0.4f, ay = c.getCentreY();
         juce::Path p;
         p.startNewSubPath(ax, ay - h * 0.26f);
         p.lineTo(ax, ay + h * 0.1f);
@@ -158,10 +159,15 @@ public:
         p.lineTo(ax + h * 0.22f, ay + h * 0.25f);
         p.lineTo(ax + h * 0.22f, ay + h * 0.14f);
         g.strokePath(p, juce::PathStrokeType(h * 0.075f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        auto f = fontFn ? fontFn(h * 0.5f) : juce::Font(juce::FontOptions(h * 0.5f, juce::Font::bold));
+        const juce::String word = kind == WAV ? "WAV" : "MIDI";
+        auto area = c.withLeft(ax + h * 0.3f).withTrimmedRight(3.0f);
+        float fh = std::min(h * 0.62f, 15.0f);
+        auto mk = [&](float sz) { return fontFn ? fontFn(sz) : juce::Font(juce::FontOptions(sz, juce::Font::bold)); };
+        auto f = mk(fh);
+        for (int i = 0; i < 12 && juce::GlyphArrangement::getStringWidth(f, word) > area.getWidth(); ++i)
+            f = mk(fh *= 0.92f);
         g.setFont(f);
-        g.drawText(kind == WAV ? "WAV" : "MIDI", c.withTrimmedLeft(h * 0.95f).withTrimmedRight(h * 0.15f),
-                   juce::Justification::centred, false);
+        g.drawText(word, area, juce::Justification::centred, false);
     }
 
     void mouseDown(const juce::MouseEvent &e) override
