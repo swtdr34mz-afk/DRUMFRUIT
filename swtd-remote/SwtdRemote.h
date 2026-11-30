@@ -78,6 +78,7 @@ namespace swtd::remote
                                                      juce::Colour fill = juce::Colour (0xff15181b),
                                                      Style style = Style::hardware, juce::Font font = juce::Font (juce::FontOptions (1.0f)));
         void showPanel (juce::Component& anchor);
+        void showPanel (juce::Component& parent, juce::Rectangle<int> areaInParent);   // for a key the panel draws itself
 
         // the JSON the phone polls / the layout it builds itself from (public for the tests)
         juce::String layoutJson() const;

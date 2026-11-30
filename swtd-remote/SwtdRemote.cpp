@@ -338,8 +338,10 @@ namespace swtd::remote
         if (kind == Kind::choice)
         {
             if (auto* ch = dynamic_cast<juce::AudioParameterChoice*> (found)) c.options = ch->choices;
-            else for (int i = 0, n = juce::jmax (2, found->getNumSteps()); i < n; ++i)
-                     c.options.add (found->getText ((float) i / (float) (n - 1), 16));
+            else if (const int n = found->getNumSteps(); n >= 2 && n <= 128)
+                for (int i = 0; i < n; ++i)
+                    c.options.add (found->getText ((float) i / (float) (n - 1), 24));
+            if (c.options.size() < 2) c.kind = Kind::knob;   // not a list after all (a continuous parameter)
         }
         groups.addIfNotAlreadyThere (group);
         controls.push_back (std::move (c));
@@ -882,6 +884,13 @@ namespace swtd::remote
     std::unique_ptr<juce::Component> Remote::makeButton (juce::Colour t, juce::Colour f, Style st, juce::Font fo)
     {
         return std::make_unique<PhoneButton> (*this, alive, t, f, accent, st, fo);
+    }
+
+    void Remote::showPanel (juce::Component& parent, juce::Rectangle<int> area)
+    {
+        auto panel = std::make_unique<Panel> (*this, alive, accent);
+        auto* top = parent.getTopLevelComponent();
+        juce::CallOutBox::launchAsynchronously (std::move (panel), top->getLocalArea (&parent, area), top);
     }
 
     void Remote::showPanel (juce::Component& anchor)
