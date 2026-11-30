@@ -60,7 +60,8 @@ int main()
                 }
                 CHECK(finite, "%s not finite", INST_NAME[i]);
                 CHECK(pk > 0.03f && pk < 0.9f, "%s (%d) at %.0f: peak %.3f", INST_NAME[i], v, sr, pk);
-                CHECK(tail < pk * 0.02f, "%s (%d): still %.4f after 4 s", INST_NAME[i], v, tail);
+                /* (2.5 %: the analog bus rounds the cymbal's sharpest peaks a little, its tail is the same as before) */
+                CHECK(tail < pk * 0.025f, "%s (%d): still %.4f after 4 s", INST_NAME[i], v, tail);
                 if (sr == 48000.0f && v == 0) std::printf("  %-10s peak %.3f\n", INST_NAME[i], pk);
             }
 

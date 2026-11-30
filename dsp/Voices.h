@@ -19,26 +19,49 @@ struct Hit {
 struct VoiceBase {
     float sr = 48000.0f;
     Rng rng;
-    float tol = 1.0f, tolLevel = 1.0f;   /* the component tolerance: tune, level */
+    /* the component tolerances, fixed for the instance (as each machine's parts are its own): tune, level, decay */
+    float tol = 1.0f, tolLevel = 1.0f, tolDecay = 1.0f;
+    /* this hit's own small differences (no two analog hits are the same): tune, decay */
+    float hitTune = 1.0f, hitDecay = 1.0f;
+    /* the warmth drift: the tune wanders slowly by itself, as a circuit's temperature does */
+    float therm = 1.0f, thermTo = 1.0f;
+    int thermLeft = 0;
     float amp = 0.0f;                    /* this hit's loudness (velocity, accent) */
     bool on = false;
     void prepareBase(float s, uint32_t seed)
     {
         sr = s;
         rng = Rng(seed);
-        tol = 1.0f + 0.006f * rng.bi();
-        tolLevel = 1.0f + 0.03f * rng.bi();
+        tol = 1.0f + 0.012f * rng.bi();
+        tolLevel = 1.0f + 0.05f * rng.bi();
+        tolDecay = 1.0f + 0.05f * rng.bi();
+        therm = thermTo = 1.0f + 0.002f * rng.bi();
     }
-    /* the hit's loudness: the velocity (a soft curve, the Impact's pads are not very dynamic) and the accent */
-    float hitAmp(const Hit &h, const float *p) const
+    /* the hit's loudness: the velocity (a soft curve, the Impact's pads are not very dynamic) and the accent; and
+     * the hit's own small differences */
+    float hitAmp(const Hit &h, const float *p)
     {
+        hitTune = 1.0f + 0.006f * rng.bi();
+        hitDecay = 1.0f + 0.025f * rng.bi();
         float v = 0.55f + 0.45f * h.vel;
         if (h.accent)
             v *= 1.0f + 0.6f * p[P_ACCENT];
-        return v * tolLevel;
+        return v * tolLevel * (1.0f + 0.04f * rng.bi());
     }
-    /* a little drift from hit to hit (tune, in a ratio) */
-    float drift() { return 1.0f + 0.0015f * rng.bi(); }
+    /* the tune now (the parts, this hit, the drift) and the decay's length (the parts, this hit) */
+    float tune() const { return tol * hitTune * therm; }
+    float decayK() const { return tolDecay * hitDecay; }
+    /* (the old name: this hit's tune) */
+    float drift() const { return hitTune * therm; }
+    /* once a sample: the drift, a new direction every 0.3 .. 1 s, glided to */
+    void thermal()
+    {
+        if (--thermLeft <= 0) {
+            thermLeft = (int)(sr * (0.3f + 0.7f * rng.uni()));
+            thermTo = 1.0f + 0.0025f * rng.bi();
+        }
+        therm += (thermTo - therm) * (1.5f / sr);
+    }
 };
 
 struct Kick : VoiceBase {

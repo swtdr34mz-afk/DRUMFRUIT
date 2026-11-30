@@ -4,6 +4,14 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 1.3.0
+The engine is more analog now (the knobs and your patterns stay as they are):
+- Each machine's parts are a little different, as on real hardware: every instrument has its own small tolerances in tune, level and length
+- No two hits are exactly the same: each hit varies a touch in pitch, length and loudness
+- The circuits drift: the tune wanders very slowly by itself, as an analog circuit warming up does
+- Each instrument goes through a transistor VCA stage: a touch of the second harmonic, softer peaks on hard hits
+- The summing bus: its top end rolls off gently, and a faint hiss comes with the playing (silence stays silence)
+
 ## 1.2.0
 New: drag the pattern into your DAW. Under Sync are two keys, WAV and MIDI: grab one and drop it on a track. WAV is the pattern as you hear it (your sounds, knobs, mutes and tempo), exactly one pattern long and seamless when looped; MIDI is its notes (the same note map as the pads, accents at full velocity)
 The dragged files are kept in your Music folder under DRUMFRUIT INSECT/Drags

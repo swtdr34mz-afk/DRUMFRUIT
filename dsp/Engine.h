@@ -113,6 +113,10 @@ private:
     Reverb reverb;
     MasterFilter filter;
     float vibeMix = 0.0f;
+    /* the analog bus: the summing amp's top end (it rolls off gently), and its hiss while the machine plays */
+    OnePole busLp;
+    float busAct = 0.0f;
+    Rng hiss{0xA11A1065u};
     int cc74 = 64;
 };
 } // namespace df
