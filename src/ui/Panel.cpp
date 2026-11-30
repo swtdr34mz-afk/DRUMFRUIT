@@ -377,6 +377,7 @@ struct Panel::Strip : juce::Component
 {
     std::function<void(int)> touched;          /* the zone (0..3), -1 let go */
     int zone = -1;
+    bool held = false;                         /* (a finger on it: else it shows what MIDI or the host set) */
     Strip() { setBounds(928, 207, 232, 52); }
     int zoneAt(float x) const { return juce::jlimit(0, 3, (int)(x / ((float)getWidth() / 4.0f))); }
     void paint(juce::Graphics &g) override
@@ -393,6 +394,7 @@ struct Panel::Strip : juce::Component
         if (e.mods.isPopupMenu())
             return;
         zone = zoneAt(e.position.x);
+        held = true;
         repaint();
         if (touched)
             touched(zone);
@@ -414,6 +416,7 @@ struct Panel::Strip : juce::Component
         if (e.mods.isPopupMenu())
             return;
         zone = -1;
+        held = false;
         repaint();
         if (touched)
             touched(-1);
@@ -1183,8 +1186,8 @@ void Panel::build()
         });
     }
     {
-        auto *st = add<Strip>();
-        st->touched = [this](int z) { stripTouched(z); };
+        strip = add<Strip>();
+        strip->touched = [this](int z) { stripTouched(z); };
     }
     juce::ignoreUnused(sizeof(A));
     /* the pads */
@@ -1247,6 +1250,10 @@ void Panel::poll()
     for (auto *k : knobs)
         if (k->ovOn)
             k->refresh();
+    if (strip && !strip->held && strip->zone != proc.stripZone.load()) {
+        strip->zone = proc.stripZone.load();
+        strip->repaint();
+    }
     for (auto &c : parts)
         if (auto *b = dynamic_cast<Btn *>(c.get()))
             b->update();

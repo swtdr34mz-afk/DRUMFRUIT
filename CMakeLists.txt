@@ -107,4 +107,11 @@ if(DRUMFRUIT_SNAPSHOT)
     target_compile_definitions(DrumfruitShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(DrumfruitShot PRIVATE DrumfruitData juce::juce_audio_utils juce::juce_recommended_config_flags)
+    # the demo film's frames and sound (tools/film.cpp)
+    juce_add_console_app(DrumfruitFilm PRODUCT_NAME "DrumfruitFilm")
+    target_sources(DrumfruitFilm PRIVATE tools/film.cpp ${DRUMFRUIT_SOURCES})
+    target_include_directories(DrumfruitFilm PRIVATE dsp src)
+    target_compile_definitions(DrumfruitFilm PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+        JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
+    target_link_libraries(DrumfruitFilm PRIVATE DrumfruitData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()

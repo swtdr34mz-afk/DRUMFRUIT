@@ -72,6 +72,7 @@ private:
     void tap();
     void stripTouched(int zone);
     struct Strip;
+    Strip *strip = nullptr;
 
     void build();
     void renderBackground(float sc);
