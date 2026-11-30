@@ -17,6 +17,7 @@ public:
 
 private:
     DrumfruitProcessor &proc;
+    juce::SharedResourcePointer<dfui::Shared> shared;   /* (the fonts: alive as long as the window, let go with it) */
     dfui::Panel panel;
     bool sized = false;
 };

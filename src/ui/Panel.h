@@ -16,6 +16,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../PluginProcessor.h"
+#include "Render.h"
 
 namespace dfui
 {
@@ -36,8 +37,10 @@ public:
 
 private:
     DrumfruitProcessor &proc;
+    juce::SharedResourcePointer<Workers> workers;   /* (all cores make the pictures; stopped with the last window) */
     juce::Image bg;
-    float bgScale = 0.0f;
+    float bgScale = 0.0f, lastDensity = 0.0f;
+    bool wasMoving = false;
     std::vector<std::unique_ptr<juce::Component>> parts;
     std::unique_ptr<juce::Component> phone;
     std::vector<Knob *> knobs;
@@ -86,5 +89,10 @@ private:
 };
 
 /* the fonts (Fira Sans) */
+/* the fonts (Fira Sans), shared by all open windows */
+struct Shared {
+    Shared();
+    juce::Typeface::Ptr semi, bold;
+};
 juce::Font font(float size, bool bold = false);
 } // namespace dfui

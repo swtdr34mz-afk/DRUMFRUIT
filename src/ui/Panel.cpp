@@ -9,11 +9,19 @@ using namespace df;
 
 namespace dfui
 {
+/* The fonts: held while a window is open (Shared, through a juce::SharedResourcePointer), let go with the last one -
+ * never in statics, which live until the host unloads the plugin's library and are only then torn down (FL Studio
+ * hung there on closing, waiting on the system's font service). */
+Shared::Shared()
+    : semi(juce::Typeface::createSystemTypefaceFor(BinaryData::FiraSansSemiBold_ttf, BinaryData::FiraSansSemiBold_ttfSize)),
+      bold(juce::Typeface::createSystemTypefaceFor(BinaryData::FiraSansBold_ttf, BinaryData::FiraSansBold_ttfSize))
+{
+}
+
 juce::Font font(float size, bool bold)
 {
-    static juce::Typeface::Ptr semi = juce::Typeface::createSystemTypefaceFor(BinaryData::FiraSansSemiBold_ttf, BinaryData::FiraSansSemiBold_ttfSize);
-    static juce::Typeface::Ptr bld = juce::Typeface::createSystemTypefaceFor(BinaryData::FiraSansBold_ttf, BinaryData::FiraSansBold_ttfSize);
-    return juce::Font(juce::FontOptions(bold ? bld : semi).withHeight(size));
+    juce::SharedResourcePointer<Shared> sh;
+    return juce::Font(juce::FontOptions(bold ? sh->bold : sh->semi).withHeight(size));
 }
 
 namespace
@@ -98,9 +106,10 @@ struct Panel::Knob : juce::Component
     }
     void paint(juce::Graphics &g) override
     {
-        float sc = physScale(g);
+        const float density = physScale(g);
         float a = angle();
-        if (cache.isNull() || std::fabs(a - cacheAngle) > 0.004f || std::fabs(sc - cacheScale) > 0.01f) {
+        if (stale(cache, cacheScale, density) || std::fabs(a - cacheAngle) > 0.004f) {
+            const float sc = madeAt(cache, cacheScale, density);
             cache = renderKnob(d, style, seed, sc, a);
             cacheAngle = a;
             cacheScale = sc;
@@ -202,17 +211,18 @@ struct Panel::Btn : juce::Component
     }
     void paint(juce::Graphics &g) override
     {
-        float sc = physScale(g);
+        const float density = physScale(g);
         float l = std::round(litNow * 20.0f) / 20.0f;
         juce::Colour c = litColour ? litColour() : RED;
-        if (cache.isNull() || l != cacheLit || std::fabs(sc - cacheScale) > 0.01f || c != cacheColour) {
+        if (stale(cache, cacheScale, density) || l != cacheLit || c != cacheColour) {
+            const float sc = madeAt(cache, cacheScale, density);
             cache = round ? renderRoundButton(w, seed, sc, ring, c, l, dark) : renderRectButton(w, h, seed, sc, c, l, dark);
             cacheLit = l;
             cacheScale = sc;
             cacheColour = c;
         }
         auto ctr = getLocalBounds().toFloat().getCentre();
-        float iw = (float)cache.getWidth() / sc, ih = (float)cache.getHeight() / sc;
+        float iw = (float)cache.getWidth() / cacheScale, ih = (float)cache.getHeight() / cacheScale;
         g.drawImage(cache, juce::Rectangle<float>(iw, ih).withCentre(ctr));
         if (icon) {
             /* the transport's symbols, printed */
@@ -293,15 +303,16 @@ struct Panel::Pad : juce::Component
     }
     void paint(juce::Graphics &g) override
     {
-        float sc = physScale(g);
+        const float density = physScale(g);
         float q = std::round(glow * 12.0f) / 12.0f;
-        if (cache.isNull() || q != cacheGlow || std::fabs(sc - cacheScale) > 0.01f) {
+        if (stale(cache, cacheScale, density) || q != cacheGlow) {
+            const float sc = madeAt(cache, cacheScale, density);
             cache = renderPad(w, h, seed, sc, q);
             cacheGlow = q;
             cacheScale = sc;
         }
         auto ctr = getLocalBounds().toFloat().getCentre();
-        g.drawImage(cache, juce::Rectangle<float>((float)cache.getWidth() / sc, (float)cache.getHeight() / sc).withCentre(ctr));
+        g.drawImage(cache, juce::Rectangle<float>((float)cache.getWidth() / cacheScale, (float)cache.getHeight() / cacheScale).withCentre(ctr));
         /* the name on its white tab at the pad's foot */
         auto tab = juce::Rectangle<float>(w * 0.62f, 12.0f).withCentre({ctr.x, ctr.y + h * 0.5f - 9.0f});
         g.setColour(juce::Colour(0xffe9ebee).withAlpha(0.92f));
@@ -471,10 +482,10 @@ struct Panel::Display : juce::Component
         for (int i = 0; i < 3; i++)
             segments(g, juce::Rectangle<float>(44.0f + (float)i * 33.0f, 57.0f, 22.0f, 42.0f), dg[i], on, off);
         /* the glass over it all: the lamp's reflection, a smudge */
-        float sc = physScale(g);
-        if (glass.isNull() || std::fabs(sc - glassScale) > 0.01f) {
-            glass = renderGlass((float)getWidth(), (float)getHeight(), sc, 4242u);
-            glassScale = sc;
+        const float density = physScale(g);
+        if (stale(glass, glassScale, density)) {
+            glassScale = bucket(density);
+            glass = renderGlass((float)getWidth(), (float)getHeight(), glassScale, 4242u);
         }
         g.drawImage(glass, getLocalBounds().toFloat());
     }
@@ -1210,6 +1221,11 @@ void Panel::build()
 
 void Panel::poll()
 {
+    /* the window has come to rest: everything made again at its new size */
+    const bool moving = inMotion();
+    if (wasMoving && !moving)
+        repaint();
+    wasMoving = moving;
     snap = proc.patternCopy(shownPattern());
     if (proc.followPage.load() && proc.stepNow.load() >= 0)
         proc.page = juce::jlimit(0, 3, proc.stepNow.load() / 16);
@@ -1521,9 +1537,14 @@ void Panel::renderBackground(float sc)
 
 void Panel::paint(juce::Graphics &g)
 {
-    float sc = physScale(g);
-    if (bg.isNull() || std::fabs(sc - bgScale) > 0.02f)
-        renderBackground(sc);
+    const float density = physScale(g);
+    /* (the window being dragged larger: everything only stretched until it rests - poll() then has it all made again,
+     * sharp, on all cores) */
+    if (lastDensity > 0.0f && std::fabs(density - lastDensity) > 0.001f)
+        markMotion();
+    lastDensity = density;
+    if (stale(bg, bgScale, density))
+        renderBackground(bucket(density));
     g.drawImage(bg, getLocalBounds().toFloat());
 }
 } // namespace dfui

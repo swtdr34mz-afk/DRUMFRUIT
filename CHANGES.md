@@ -4,6 +4,10 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 1.1.1
+- Resizing the window is smooth now: while the window moves, the panel's pictures are only stretched, and they are made sharp again the moment it rests - using all of the computer's cores (before, every frame of a resize redrew the whole panel pixel by pixel and the window stuttered)
+- Closing FL Studio (or any host) with DRUMFRUIT INSECT loaded no longer hangs: the fonts are let go when the last window closes, not when the host unloads the plugin
+
 ## 1.1.0
 New: PHONE REMOTE. Click PHONE above Erase, switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets PLAY, the pattern, the four repeats of the touch strip (held), Roller / Looper, Swing, Random, a mute for every instrument, the levels and the mix - nothing to install. Windows may ask once about network access: allow it for private networks.
 New: your own phone page: tap EDIT on the phone to choose what is on it - hide controls, add any other control of the plugin, move and rename them, pick knob, fader or list and make your own tabs. Saved on this computer; DEFAULT brings the original page back.
