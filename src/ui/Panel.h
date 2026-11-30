@@ -43,6 +43,8 @@ private:
     bool wasMoving = false;
     std::vector<std::unique_ptr<juce::Component>> parts;
     std::unique_ptr<juce::Component> phone;
+    /* WAV / MIDI: the pattern dragged out into the DAW (swtd-drag/) */
+    std::unique_ptr<swtd::drag::Key> dragWav, dragMidi;
     std::vector<Knob *> knobs;
     std::vector<Btn *> steps;
     std::vector<Pad *> pads;

@@ -508,6 +508,19 @@ Panel::Panel(DrumfruitProcessor &p) : proc(p)
     phone = proc.remote.makeButton(juce::Colour(0xff2b2e33), juce::Colour(0xffc0c5cb));
     phone->setBounds(647, 31, 64, 24);
     addAndMakeVisible(*phone);
+    /* WAV / MIDI under Sync, in the display: pressed they render the pattern, dragged it goes into the DAW */
+    auto make = [this](swtd::drag::Take &t) { return proc.dragTake(t); };
+    dragWav = std::make_unique<swtd::drag::Key>(swtd::drag::Key::WAV, "DRUMFRUIT INSECT", make);
+    dragMidi = std::make_unique<swtd::drag::Key>(swtd::drag::Key::MIDI, "DRUMFRUIT INSECT", make);
+    for (auto *k : {dragWav.get(), dragMidi.get()}) {
+        k->body = juce::Colour(0xff34373d);
+        k->text = juce::Colour(0xffd0d4d9);
+        k->lit = juce::Colour(0xffff8a1f);
+        k->fontFn = [](float h) { return font(h, true); };
+        addAndMakeVisible(*k);
+    }
+    dragWav->setBounds(492, 124, 58, 22);
+    dragMidi->setBounds(554, 124, 58, 22);
     poll();
     startTimerHz(30);
 }

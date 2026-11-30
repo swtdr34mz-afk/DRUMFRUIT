@@ -180,6 +180,34 @@ int main(int argc, char **argv)
             return 1;
     }
     {
+        /* the pattern dragged out: audio as long as the pattern, not silent, seamless; its notes; the files */
+        DrumfruitProcessor d;
+        d.setPlayConfigDetails(0, 2, 48000.0, 512);
+        d.prepareToPlay(48000.0, 512);
+        swtd::drag::Take t;
+        bool ok = d.dragTake(t);
+        float pk = t.audio.getMagnitude(0, t.audio.getNumSamples());
+        const double want = t.beats * 60.0 / t.bpm * 48000.0;
+        auto wav = juce::File("/tmp/df-drag.wav"), mid = juce::File("/tmp/df-drag.mid");
+        bool files = swtd::drag::writeWav(wav, t) && swtd::drag::writeMidi(mid, t);
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> rd(fm.createReaderFor(wav));
+        juce::MidiFile mf;
+        juce::FileInputStream mi(mid);
+        bool midOk = mf.readFrom(mi) && mf.getNumTracks() == 2;
+        int ons = 0;
+        if (midOk)
+            for (auto *ev : *mf.getTrack(1))
+                ons += ev->message.isNoteOn();
+        std::printf("drag test: %s, %.2f beats at %.0f bpm, %d samples (want %.0f), peak %.2f, %d notes (%d in the file), wav %s\n",
+                    t.name.toRawUTF8(), t.beats, t.bpm, t.audio.getNumSamples(), want, pk, (int)t.notes.size(), ons,
+                    rd && rd->lengthInSamples == t.audio.getNumSamples() ? "ok" : "BAD");
+        if (!ok || !files || !rd || !midOk || pk < 0.05f || t.notes.empty() || ons != (int)t.notes.size() ||
+            std::abs(t.audio.getNumSamples() - want) > 1.0)
+            return 1;
+    }
+    {
         /* the window's size: kept with the project */
         DrumfruitProcessor a;
         std::unique_ptr<juce::AudioProcessorEditor> ea(a.createEditor());

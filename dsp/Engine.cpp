@@ -397,8 +397,11 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
                 clickHz = ev[e].inst == 201 ? 2200.0f : 1600.0f;
                 clickPh = 0.0f;
                 clickEnv.trigger(0.009f, sr, 1.0f, 0.0002f);
-            } else
+            } else {
                 play(ev[e].inst, ev[e].h);
+                if (log)
+                    log->push_back({logPos + s, ev[e].inst, ev[e].h});
+            }
             ++e;
         }
         float l, r;
@@ -419,5 +422,6 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
     }
     for (int i = 0; i < NINST; ++i)
         meter[i].store(lvl[i]);
+    logPos += n;
 }
 } // namespace df
