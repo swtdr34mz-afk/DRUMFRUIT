@@ -13,7 +13,10 @@ if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
-project(DRUMFRUIT VERSION 1.0.2 LANGUAGES C CXX)
+# the version from VERSION (the DAW shows it; the release is named after it)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" DRUMFRUIT_VERSION LIMIT_COUNT 1)
+string(STRIP "${DRUMFRUIT_VERSION}" DRUMFRUIT_VERSION)
+project(DRUMFRUIT VERSION ${DRUMFRUIT_VERSION} LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -75,7 +78,7 @@ set(DRUMFRUIT_SOURCES
     dsp/Presets.cpp
     swtd-remote/SwtdRemote.cpp)
 target_sources(Drumfruit PRIVATE ${DRUMFRUIT_SOURCES})
-target_include_directories(Drumfruit PRIVATE dsp src swtd-remote)
+target_include_directories(Drumfruit PRIVATE dsp src swtd-remote swtd-drag)
 
 target_compile_definitions(Drumfruit PUBLIC
     JUCE_WEB_BROWSER=0
@@ -100,7 +103,7 @@ option(DRUMFRUIT_SNAPSHOT "build DrumfruitShot, the editor's picture" OFF)
 if(DRUMFRUIT_SNAPSHOT)
     juce_add_console_app(DrumfruitShot PRODUCT_NAME "DrumfruitShot")
     target_sources(DrumfruitShot PRIVATE tools/snapshot.cpp ${DRUMFRUIT_SOURCES})
-    target_include_directories(DrumfruitShot PRIVATE dsp src swtd-remote)
+    target_include_directories(DrumfruitShot PRIVATE dsp src swtd-remote swtd-drag)
     target_compile_definitions(DrumfruitShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(DrumfruitShot PRIVATE DrumfruitData juce::juce_audio_utils juce::juce_recommended_config_flags)

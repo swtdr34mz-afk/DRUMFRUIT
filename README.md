@@ -86,6 +86,13 @@ the second button; they let go by themselves), **Erase** and **Copy** arm (they 
 Right-click a knob: the DAW's own menu for it (MIDI learn, automation). Shift key + drag: fine. Double-click: its
 default. The project keeps everything: sounds, the 64 patterns, the song.
 
+## Drag the pattern into your DAW
+
+Under Sync are two keys, **WAV** and **MIDI**. Grab one and drop it on a track (or the desktop): WAV is the chosen
+pattern as you hear it - your sounds, knobs, mutes and the tempo - exactly one pattern long and seamless when it
+loops (the tails at its end ring on into its start); MIDI is its notes, with the pads' note map. Each drag is a new
+file in your Music folder, under DRUMFRUIT INSECT/Drags.
+
 ## Phone remote
 
 **PHONE** (the small key above Erase): switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets
