@@ -23,6 +23,8 @@ namespace dfui
 class Panel : public juce::Component, private juce::Timer
 {
 public:
+    /* the parameter (or the label) of the control c (tooltips: SwtdHelp.h) */
+    static juce::AudioProcessorParameter *tipParam(juce::Component &c, juce::String &label);
     static constexpr int W = 1280, H = 940;
     explicit Panel(DrumfruitProcessor &);
     ~Panel() override;
@@ -43,6 +45,8 @@ private:
     bool wasMoving = false;
     std::vector<std::unique_ptr<juce::Component>> parts;
     std::unique_ptr<juce::Component> phone;
+    /* WAV / MIDI: the pattern dragged out into the DAW (swtd-drag/) */
+    std::unique_ptr<swtd::drag::Key> dragWav, dragMidi;
     std::vector<Knob *> knobs;
     std::vector<Btn *> steps;
     std::vector<Pad *> pads;
@@ -68,6 +72,7 @@ private:
     void tap();
     void stripTouched(int zone);
     struct Strip;
+    Strip *strip = nullptr;
 
     void build();
     void renderBackground(float sc);

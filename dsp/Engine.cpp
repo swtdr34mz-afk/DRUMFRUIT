@@ -59,6 +59,10 @@ void Engine::reset()
     distPre.reset();
     dc.set(sr);
     dc.reset();
+    busLp.setLp(16500.0f, sr);
+    busLp.reset();
+    busAct = 0.0f;
+    hiss = Rng(0xA11A1065u);
     reverb.prepare(sr);
     filter.prepare(sr);
     vibeMix = par[P_VIBE] >= 0.5f ? 1.0f : 0.0f;
@@ -215,6 +219,9 @@ bool Engine::record(int inst, const Hit &h, double ppq, bool quantize)
 void Engine::renderOne(float &outL, float &outR)
 {
     float y[NINST];
+    /* the circuits' slow drift */
+    kick.thermal(), sn1.thermal(), sn2.thermal(), tomH.thermal(), tomL.thermal(), cym.thermal(), cow.thermal();
+    hats.thermal(), fm.thermal();
     y[I_KICK] = kick.tick(par);
     y[I_SN1] = sn1.tick(par);
     y[I_SN2] = sn2.tick(par);
@@ -228,7 +235,10 @@ void Engine::renderOne(float &outL, float &outR)
     y[I_FM] = fm.tick(par);
     float sum = 0.0f, send = 0.0f;
     for (int i = 0; i < NINST; ++i) {
-        y[i] *= 0.6f;                  /* the mix's headroom: ten drums at once stay in range */
+        /* each voice's VCA, a transistor stage: a touch of the second harmonic and soft peaks (more on loud hits) */
+        float v = y[i];
+        v = v + 0.08f * v * std::fabs(v) * (v > 0.0f ? 1.0f : 0.55f) - 0.055f * v * v * v;
+        y[i] = v * 0.6f;               /* the mix's headroom: ten drums at once stay in range */
         sum += y[i];
         float sv = par[sendParam(i)];
         send += y[i] * sv * sv;
@@ -246,6 +256,13 @@ void Engine::renderOne(float &outL, float &outR)
     distMix += (want - distMix) * 0.002f;
     float o = sum + (d - sum) * distMix;
     o = dc.tick(o);
+    /* the summing bus: its top rolled off a little, and a faint hiss (-88 dB) that comes with the playing and fades
+     * after it (silence stays silence) */
+    {
+        float a = std::fabs(o);
+        busAct = a > busAct ? busAct + (a - busAct) * 0.01f : busAct * (1.0f - 1.0f / (1.2f * sr));
+        o = busLp.lp(o) + hiss.bi() * 4.0e-5f * std::min(1.0f, busAct * 12.0f);
+    }
     float l = o, r = o;
     /* VIBE: the reverb (the sends, after the distortion's dry mix) and the master filter over it all; ORIGINAL:
      * neither (they fade out, and once out the dry signal passes untouched) */
@@ -397,8 +414,11 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
                 clickHz = ev[e].inst == 201 ? 2200.0f : 1600.0f;
                 clickPh = 0.0f;
                 clickEnv.trigger(0.009f, sr, 1.0f, 0.0002f);
-            } else
+            } else {
                 play(ev[e].inst, ev[e].h);
+                if (log)
+                    log->push_back({logPos + s, ev[e].inst, ev[e].h});
+            }
             ++e;
         }
         float l, r;
@@ -419,5 +439,6 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
     }
     for (int i = 0; i < NINST; ++i)
         meter[i].store(lvl[i]);
+    logPos += n;
 }
 } // namespace df

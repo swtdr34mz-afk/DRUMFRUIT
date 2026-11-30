@@ -10,6 +10,7 @@
 #include <atomic>
 #include "Engine.h"
 #include "SwtdRemote.h"
+#include "SwtdDrag.h"
 
 class DrumfruitProcessor : public juce::AudioProcessor
 {
@@ -80,6 +81,11 @@ public:
     /* the patterns: read and written under the lock (the panel edits them, the audio thread plays them) */
     df::Pattern patternCopy(int i) const;
     void setPattern(int i, const df::Pattern &p);
+
+    /* the pattern chosen, rendered offline (with the knobs as they are, at the tempo) for dragging into the DAW:
+     * its audio and its notes (swtd-drag/). On the message thread. */
+    bool dragTake(swtd::drag::Take &t);
+    std::atomic<double> lastBpm{120.0};
 
     /* the phone remote (swtd-remote/): PLAY, the pattern, the repeats, the mutes and the mix from a phone on the Wi-Fi */
     swtd::remote::Remote remote{"DRUMFRUIT INSECT", juce::Colour(0xffff8a1f), this};

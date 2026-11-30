@@ -377,6 +377,7 @@ struct Panel::Strip : juce::Component
 {
     std::function<void(int)> touched;          /* the zone (0..3), -1 let go */
     int zone = -1;
+    bool held = false;                         /* (a finger on it: else it shows what MIDI or the host set) */
     Strip() { setBounds(928, 207, 232, 52); }
     int zoneAt(float x) const { return juce::jlimit(0, 3, (int)(x / ((float)getWidth() / 4.0f))); }
     void paint(juce::Graphics &g) override
@@ -393,6 +394,7 @@ struct Panel::Strip : juce::Component
         if (e.mods.isPopupMenu())
             return;
         zone = zoneAt(e.position.x);
+        held = true;
         repaint();
         if (touched)
             touched(zone);
@@ -414,6 +416,7 @@ struct Panel::Strip : juce::Component
         if (e.mods.isPopupMenu())
             return;
         zone = -1;
+        held = false;
         repaint();
         if (touched)
             touched(-1);
@@ -508,6 +511,19 @@ Panel::Panel(DrumfruitProcessor &p) : proc(p)
     phone = proc.remote.makeButton(juce::Colour(0xff2b2e33), juce::Colour(0xffc0c5cb));
     phone->setBounds(647, 31, 64, 24);
     addAndMakeVisible(*phone);
+    /* WAV / MIDI under Sync, in the display: pressed they render the pattern, dragged it goes into the DAW */
+    auto make = [this](swtd::drag::Take &t) { return proc.dragTake(t); };
+    dragWav = std::make_unique<swtd::drag::Key>(swtd::drag::Key::WAV, "DRUMFRUIT INSECT", make);
+    dragMidi = std::make_unique<swtd::drag::Key>(swtd::drag::Key::MIDI, "DRUMFRUIT INSECT", make);
+    for (auto *k : {dragWav.get(), dragMidi.get()}) {
+        k->body = juce::Colour(0xff34373d);
+        k->text = juce::Colour(0xffd0d4d9);
+        k->lit = juce::Colour(0xffff8a1f);
+        k->fontFn = [](float h) { return font(h, true); };
+        addAndMakeVisible(*k);
+    }
+    dragWav->setBounds(492, 124, 58, 22);
+    dragMidi->setBounds(554, 124, 58, 22);
     poll();
     startTimerHz(30);
 }
@@ -1170,8 +1186,8 @@ void Panel::build()
         });
     }
     {
-        auto *st = add<Strip>();
-        st->touched = [this](int z) { stripTouched(z); };
+        strip = add<Strip>();
+        strip->touched = [this](int z) { stripTouched(z); };
     }
     juce::ignoreUnused(sizeof(A));
     /* the pads */
@@ -1234,6 +1250,10 @@ void Panel::poll()
     for (auto *k : knobs)
         if (k->ovOn)
             k->refresh();
+    if (strip && !strip->held && strip->zone != proc.stripZone.load()) {
+        strip->zone = proc.stripZone.load();
+        strip->repaint();
+    }
     for (auto &c : parts)
         if (auto *b = dynamic_cast<Btn *>(c.get()))
             b->update();
@@ -1547,4 +1567,13 @@ void Panel::paint(juce::Graphics &g)
         renderBackground(bucket(density));
     g.drawImage(bg, getLocalBounds().toFloat());
 }
+
+juce::AudioProcessorParameter *Panel::tipParam(juce::Component &c, juce::String &label)
+{
+    if (auto *k = dynamic_cast<Knob *>(&c)) return k->param;
+    if (auto *b = dynamic_cast<Btn *>(&c)) label = b->label;
+    if (auto *p = dynamic_cast<Pad *>(&c)) label = p->name;
+    return nullptr;
+}
+
 } // namespace dfui

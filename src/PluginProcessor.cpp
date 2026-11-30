@@ -235,6 +235,53 @@ void DrumfruitProcessor::setSeqMode(int m)
     p->endChangeGesture();
 }
 
+bool DrumfruitProcessor::dragTake(swtd::drag::Take &t)
+{
+    /* the tempo: the host's (as last seen) - or the knob's in the standalone app */
+    double bpm = lastBpm.load();
+    if (bpm < 20.0 || bpm > 400.0)
+        bpm = bpmOf(params[P_TEMPO]->getValue());
+    const int pat = stepOf(P_PATTERN, params[P_PATTERN]->getValue());
+    const Pattern pc = patternCopy(pat);
+    auto e = std::make_unique<Engine>();
+    t.sampleRate = getSampleRate() > 8000.0 ? getSampleRate() : 48000.0;
+    e->prepare((float)t.sampleRate);
+    for (int p = 0; p < NPARAM; ++p)
+        e->setParam(p, params[p]->getValue());
+    e->setParam(P_METRO_ON, 0.0f);
+    e->patterns[pat] = pc;
+    e->live.mute = silenced();
+    t.bpm = bpm;
+    t.beats = std::max(1, (int)pc.length) * (double)DIV_BEATS[stepOf(P_DIV, params[P_DIV]->getValue())];
+    t.name = juce::String(pc.name).trim();
+    if (t.name.isEmpty())
+        t.name = "Pattern " + juce::String::charToString((juce::juce_wchar)('A' + pat / 16)) + juce::String(pat % 16 + 1);
+    t.channel = 10;
+    std::vector<Engine::Logged> hits;
+    e->log = &hits;
+    Transport tr;
+    tr.playing = true;
+    tr.bpm = bpm;
+    const double spb = bpm / 60.0 / t.sampleRate;
+    swtd::drag::renderLoop(t, [&](float *L, float *R, int n) {
+        e->process(L, R, n, tr);
+        tr.ppq += n * spb;
+    });
+    /* the notes of the pass kept (the second) */
+    const long long len = t.audio.getNumSamples();
+    for (const auto &h : hits) {
+        if (h.at < len || h.at >= 2 * len)
+            continue;
+        swtd::drag::Note n;
+        n.beat = (double)(h.at - len) * spb;
+        n.note = h.h.color && INST_COLOR_NOTE[h.inst] >= 0 ? INST_COLOR_NOTE[h.inst] : INST_NOTE[h.inst];
+        n.vel = h.h.accent ? 127 : juce::jlimit(1, 126, (int)std::lround(h.h.vel * 100.0f));
+        n.len = 0.0625;
+        t.notes.push_back(n);
+    }
+    return true;
+}
+
 void DrumfruitProcessor::pad(int inst, float vel, bool accent, bool color)
 {
     int a, n, b, m;
@@ -320,6 +367,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     }
     engineWasInternal = !hostPlay && internalPlay.load();
     t.bpm = bpm;
+    lastBpm.store(bpm);
     hostPlaying.store(hostPlay);
 
     /* the panel's live controls */

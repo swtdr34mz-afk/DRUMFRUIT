@@ -6,6 +6,7 @@
  * them; a new pattern starts at the end of the one playing. */
 #pragma once
 #include <atomic>
+#include <vector>
 #include "Voices.h"
 #include "Pattern.h"
 #include "Fx.h"
@@ -58,6 +59,15 @@ public:
     bool record(int inst, const Hit &h, double ppq, bool quantize);
     /* where the sequencer is (quarter notes, after the looper), for recording */
     double positionNow() const { return posNow; }
+    /* the sequencer's hits, written down (for the pattern dragged out as MIDI): when (samples since the log was
+     * set), which instrument, how. Null: nothing written. */
+    struct Logged {
+        long long at;
+        int inst;
+        Hit h;
+    };
+    std::vector<Logged> *log = nullptr;
+    long long logPos = 0;
 
 private:
     float sr = 48000.0f;
@@ -103,6 +113,10 @@ private:
     Reverb reverb;
     MasterFilter filter;
     float vibeMix = 0.0f;
+    /* the analog bus: the summing amp's top end (it rolls off gently), and its hiss while the machine plays */
+    OnePole busLp;
+    float busAct = 0.0f;
+    Rng hiss{0xA11A1065u};
     int cc74 = 64;
 };
 } // namespace df

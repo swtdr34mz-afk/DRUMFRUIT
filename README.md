@@ -84,7 +84,16 @@ the second button; they let go by themselves), **Erase** and **Copy** arm (they 
 | Tap Tempo | tap the tempo (it blinks with the beat) |
 
 Right-click a knob: the DAW's own menu for it (MIDI learn, automation). Shift key + drag: fine. Double-click: its
+
+- **Tooltips:** hold the mouse over a control: its name and one line on what it does. The **?** opens the manual and switches the tooltips off and on (for all swtdr34mz plugins).
 default. The project keeps everything: sounds, the 64 patterns, the song.
+
+## Drag the pattern into your DAW
+
+Under Sync are two keys, **WAV** and **MIDI**. Grab one and drop it on a track (or the desktop): WAV is the chosen
+pattern as you hear it - your sounds, knobs, mutes and the tempo - exactly one pattern long and seamless when it
+loops (the tails at its end ring on into its start); MIDI is its notes, with the pads' note map. Each drag is a new
+file in your Music folder, under DRUMFRUIT INSECT/Drags.
 
 ## Phone remote
 
