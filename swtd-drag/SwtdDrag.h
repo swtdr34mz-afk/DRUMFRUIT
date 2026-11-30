@@ -21,6 +21,7 @@ struct Note {
     int note = 36;
     int vel = 100;
     double len = 0.125;          /* in quarter notes */
+    int channel = 0;             /* 1..16; 0: the take's */
 };
 
 struct Take {
@@ -84,8 +85,9 @@ inline bool writeMidi(const juce::File &f, const Take &t)
     for (const auto &n : t.notes) {
         double on = juce::jlimit(0.0, end - 1.0, n.beat * TPQ);
         double off = juce::jmin(end, on + std::max(0.02, n.len) * TPQ);
-        track.addEvent(juce::MidiMessage::noteOn(ch, juce::jlimit(0, 127, n.note), (juce::uint8)juce::jlimit(1, 127, n.vel)), on);
-        track.addEvent(juce::MidiMessage::noteOff(ch, juce::jlimit(0, 127, n.note)), off);
+        const int c = n.channel > 0 ? juce::jlimit(1, 16, n.channel) : ch;
+        track.addEvent(juce::MidiMessage::noteOn(c, juce::jlimit(0, 127, n.note), (juce::uint8)juce::jlimit(1, 127, n.vel)), on);
+        track.addEvent(juce::MidiMessage::noteOff(c, juce::jlimit(0, 127, n.note)), off);
     }
     track.updateMatchedPairs();
     track.addEvent(juce::MidiMessage::endOfTrack(), end);
