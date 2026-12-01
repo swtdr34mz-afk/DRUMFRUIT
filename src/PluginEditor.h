@@ -24,6 +24,7 @@ public:
     void mouseDown(const juce::MouseEvent &) override;
     void mouseMove(const juce::MouseEvent &) override { repaint(); }
     void mouseExit(const juce::MouseEvent &) override { repaint(); }
+    void refresh() { timerCallback(); }   /* the shown kit, now (for the film, which has no message loop) */
 
 private:
     enum { B_PREV, B_NEXT, B_KIT, B_SAVE, NB };
@@ -44,6 +45,7 @@ public:
     void paint(juce::Graphics &) override {}
     void resized() override;
     dfui::Panel &getPanel() { return panel; }
+    dfui::Bar &getBar() { return bar; }
 
 private:
     DrumfruitProcessor &proc;

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The YouTube demo, cut from what tools/film.cpp filmed (the panel at 3x, every frame, and its sound).
+"""The YouTube demo, cut from what tools/film.cpp filmed (the window - the kit bar and the panel - at 3x, every
+frame, and its sound).
 
   edit_film.py FILMDIR OUT.mp4 [section ...]
 
@@ -14,8 +15,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H, FPS, BPM = 1920, 1080, 30, 128.0
 FPB = FPS * 60.0 / BPM            # frames a beat (14.0625)
-SRC = 3.0                         # the panel's pixels a unit in the filmed frames
-PW, PH = 1280, 940                # the panel, in units
+SRC = float(os.environ.get("FILM_SCALE", "3"))   # the window's pixels a unit in the filmed frames
+PW, PH = 1280, 986                # the window (the kit bar, 46 high, over the panel), in units
 CYAN = (0, 229, 255)
 ORANGE = (255, 122, 40)
 FONT_BIG = "/usr/share/fonts/truetype/google-fonts/ofl/anton/Anton-Regular.ttf"
@@ -29,28 +30,29 @@ ONLY = set(int(s) for s in sys.argv[3:]) if not STILLS else set()
 STILL_FRAMES = [int(s) for s in sys.argv[3:]] if STILLS else []
 
 # ------------------------------------------------------------------------------------------------ framings
-def col(cx, y=398):
-    return (min(max(cx - 360, 0), PW - 720), y, 720, 405)
-def close(cx, y=402, w=540):      # one instrument: its head, its knobs (540 x 304 units)
+# (window units: the kit bar at the top, 46 high; the panel under it)
+def close(cx, y=52, w=540):       # one instrument: its head, its knobs (540 x 304 units)
     return (cx - w / 2, y, w, w * 9 / 16)
-T = {   # tight: 720 x 405 units (1.33x up from the 2x frames)
+T = {   # tight: 720 x 405 units, or closer
     "kick": close(282), "sn1": close(401), "sn2": close(521), "tom": close(641), "cym": close(761),
-    "hats": close(942), "fm": close(1002), "fm_top": (640, 398, 640, 360),
-    "kick_w": col(282), "fm_w": col(1002),
-    "output": (548, 0, 720, 405), "display": (40, 0, 720, 405), "strip": (560, 150, 720, 405),
-    "swing": (470, 128, 720, 405), "color": (60, 520, 720, 405), "vibe": (90, 535, 720, 405),
-    "sends": (520, 535, 720, 405), "steps": (212, 196, 720, 405), "steps_r": (548, 196, 720, 405),
-    "pads": (210, 560, 720, 405), "pads_r": (560, 560, 720, 405),
+    "hats": close(942), "fm": close(1062), "fm_top": (640, 46, 640, 360),
+    "kit": (40, 0, 640, 360),                  # the kit bar and the knobs under it (they jump with the kit)
+    "kit_t": (90, 0, 480, 270),                # the kit's name, close
+    "output": (560, 581, 720, 405), "display": (40, 581, 720, 405), "drag": (330, 716, 480, 270),
+    "roller": (500, 470, 720, 405), "color": (0, 300, 720, 405), "vibe": (60, 581, 720, 405),
+    "sends": (560, 581, 720, 405), "steps": (210, 480, 720, 405), "steps_r": (560, 480, 720, 405),
+    "pads": (210, 300, 720, 405), "pads_r": (560, 300, 720, 405),
 }
 M = {   # medium: 960 x 540 units
-    "top_l": (40, 0, 960, 540), "top_r": (320, 0, 960, 540), "steps": (230, 200, 960, 540),
-    "mid_l": (100, 400, 960, 540), "mid_r": (320, 400, 960, 540),
+    "top_l": (0, 0, 960, 540), "top_r": (320, 0, 960, 540), "steps": (230, 446, 960, 540),
+    "mid_l": (60, 300, 960, 540), "mid_r": (320, 300, 960, 540),
 }
-def pane(cx, w=240, y=398):       # a column for a split screen (portrait)
+def pane(cx, w=240, y=52):        # a column for a split screen (portrait)
     return (min(max(cx - w / 2, 0), PW - w), y, w, 405)
+KIT_PANE = (150, 0, 240, 405)     # the kit's name in a split pane
 
 # ------------------------------------------------------------------------------------------------ the edit
-# (start beat, end beat, shot); a shot: dict(kind=crop|split|full|black|title|end, ...)
+# (start beat, end beat, shot); a shot: dict(kind=crop|split|full|strobe|title|end, ...)
 def C(r, **k): return dict(kind="crop", rect=r, **k)
 def S(*rs, **k): return dict(kind="split", rects=rs, **k)
 def F(**k): return dict(kind="full", **k)
@@ -59,88 +61,74 @@ SHOTS = []
 def add(b0, b1, shot): SHOTS.append((b0, b1, shot))
 
 # bars 0-1: the cold open - a strobe of close framings on the kicks, then the title slammed in
-intro = ["kick", "output", "display", "pads", "fm_top", "steps", "color", "kick"]
-for i, name in enumerate(intro[:6]):
+for i, name in enumerate(["kick", "kit", "output", "pads", "fm_top", "steps"]):
     add(i, i + 1, dict(kind="strobe", rect=T[name]))
 add(6, 8, dict(kind="title"))
-# bars 2-3: the whole panel, then running
-add(8, 11, F(text="10 ANALOG VOICES", sub="after the Arturia DrumBrute Impact", tag="DRUMFRUIT INSECT"))
-add(11, 12, C(M["top_l"]))
-add(12, 14, C(T["steps"]))
+# bars 2-3: the new look
+add(8, 12, F(text="NEW LOOK", sub="the same machine, redrawn", tag="DRUMFRUIT INSECT 1.6"))
+add(12, 13, C(M["top_l"]))
+add(13, 14, C(T["steps"]))
 add(14, 16, S(pane(282), pane(521), pane(882), tag="64-STEP SEQUENCER"))
-# bars 4-11: the instruments, a bar each
-inst = [("kick", "KICK", "PITCH · DECAY · DRIVE", 282), ("sn1", "SNARE 1", "TONE / SNAP · DECAY", 401),
-        ("sn2", "SNARE 2", "TONE · DECAY · CLAP", 521), ("tom", "TOMS", "HI / LOW · PITCH", 641),
-        ("cym", "CYMBAL · COWBELL", "CYM DECAY · TYPE", 761), ("hats", "HI-HATS", "TONE · OPEN DECAY · CHOKE", 942),
-        ("fm", "FM DRUM", "MOD PITCH · FM AMT · CARRIER", 1002)]
-for i, (key, name, sub, cx) in enumerate(inst):
-    b = 16 + 4 * i
-    add(b, b + 2, C(T[key], text=name, sub=sub, tag="%02d / 10" % (i + 1), spot=cx, spotw=(110 if key == "hats" else 62)))
-    if i % 2 == 0:
-        add(b + 2, b + 3, C(T["steps"] if i % 4 == 0 else T["steps_r"]))
-        add(b + 3, b + 4, S(pane(cx), pane(cx, 240, 560)))
-    else:
-        add(b + 2, b + 3, C(T["pads"] if cx < 700 else T["pads_r"]))
-        add(b + 3, b + 4, C(T[key], spot=cx, spotw=(110 if key == "hats" else 62)))
-# bar 11: the fill, a cut on every beat
-for j, r in enumerate([T["tom"], T["pads"], T["kick"], T["sn1"]]):
-    add(44 + j, 45 + j, C(r, glitch=3))
-# bars 12-13: COLOR
-add(48, 50, C(T["color"], text="COLOR", sub="every drum has a second voice", accent=ORANGE, tag="HOLD COLOR"))
-add(50, 51, C(T["steps"], accent=ORANGE))
-add(51, 52, S(pane(282), pane(521), pane(1002), accent=ORANGE))
-add(52, 54, C(M["steps"], accent=ORANGE))
-add(54, 56, C(T["color"], accent=ORANGE))
-# bars 14-15: the roller
-add(56, 58, C(T["strip"], text="ROLLER", sub="1/4 · 1/8 · 1/16 · 1/32", tag="TOUCH STRIP"))
-add(58, 59, C(T["sn2"]))
-add(59, 60, C(T["strip"]))
-add(60, 62, C(T["hats"]))
-add(62, 64, C(T["strip"], glitch=4))
-# bars 16-17: swing and random
-add(64, 66, C(T["swing"], text="SWING", sub="up to 75 % · per track", tag="GROOVE"))
-add(66, 68, C(M["steps"]))
-add(68, 70, C(T["swing"], text="RANDOM", sub="steps, accents, velocity"))
-add(70, 72, S(pane(282), pane(882), pane(1002)))
-# bars 18-19: polyrhythm
-add(72, 74, C(M["steps"], text="POLYRHYTHM", sub="every track its own length", tag="SHIFT + 16"))
-add(74, 75, C(T["tom"]))
-add(75, 76, C(T["pads"]))
-add(76, 78, S(pane(641), pane(761), pane(1002)))
-add(78, 80, C(T["steps_r"]))
-# bars 20-21: the distortion
-add(80, 82, C(T["output"], text="OUTPUT DISTORTION", sub="from a little dirty to oblivion", accent=ORANGE, tag="OUTPUT CIRCUIT"))
-add(82, 83, F(shake=2.0))
-add(83, 84, C(T["kick"]))
-add(84, 86, C(T["output"], accent=ORANGE))
-add(86, 88, S((548, 0, 360, 405), (100, 560, 360, 405), accent=ORANGE))
-# bars 22-23: VIBE - the breakdown
-add(88, 92, C(T["vibe"], text="VIBE MODE", sub="reverb sends · master filter", tag="ORIGINAL | VIBE", top=True))
-add(92, 94, C(T["sends"]))
+# bars 4-7: the analog engine, the knobs turned
+add(16, 18, C(T["kick"], text="ANALOG ENGINE", sub="warm · round · alive", tag="10 VOICES", spot=282))
+add(18, 19, C(T["pads"]))
+add(19, 20, S(pane(282), pane(282, 240, 300)))
+add(20, 22, C(T["sn1"], text="SNARE", sub="tone / snap · decay", spot=401))
+add(22, 24, C(T["steps"]))
+add(24, 26, C(T["hats"], text="HI-HATS", sub="tone · open decay · choke", spot=942, spotw=110))
+add(26, 28, S(pane(882), pane(1002), pane(1062)))
+add(28, 30, C(T["fm"], text="FM DRUM", sub="mod pitch · fm amount", spot=1062))
+for j, r in enumerate([T["tom"], T["pads"], T["kick"], T["fm"]]):
+    add(30 + j * 0.5, 30.5 + j * 0.5, C(r, glitch=3))
+# bars 8-15: KITS - a new kit on every bar, the beat running on
+kits = [dict(text="KITS", sub="the sound of all ten drums", tag="NEW IN 1.6"),
+        dict(text="SWITCH ON THE FLY", sub="the beat keeps playing"),
+        dict(tag="12 FACTORY KITS"),
+        dict(text="12 FACTORY KITS", sub="boom bap · techno · acid · dub"),
+        dict(tag="HOUSE MANTIS"),
+        dict(text="ONE CLICK", sub="trap · industrial · metal"),
+        dict(tag="INDUSTRIAL MOTH"),
+        dict(tag="METAL SWARM")]
+others = [T["kick"], T["sn2"], T["fm"], T["sends"], T["hats"], T["kick"], T["output"], T["cym"]]
+for i, k in enumerate(kits):
+    b = 32 + 4 * i
+    add(b, b + 2, C(T["kit"] if i % 2 == 0 else T["kit_t"], glitch=3, **k))
+    add(b + 2, b + 3, C(others[i]))
+    add(b + 3, b + 4, S(KIT_PANE, pane([282, 521, 1062, 761][i % 4]), pane([882, 401, 641, 1002][i % 4])))
+# bars 16-17: your own kits
+add(64, 66, C(T["kit"], text="SAVE YOUR OWN", sub="a * shows the kit was changed", tag="SAVE"))
+add(66, 67, C(T["kick"], spot=282))
+add(67, 68, C(T["kit_t"]))
+add(68, 70, C(T["kit_t"], text="SHARE THEM", sub="kit files · one folder · discord"))
+add(70, 72, C(M["top_l"]))
+# bars 18-19: drag the pattern out
+add(72, 76, C(T["drag"], drag="WAV", text="DRAG INTO YOUR DAW", sub="the pattern as WAV or MIDI", top=True, tag="DRAG & DROP"))
+add(76, 77, C(T["steps"]))
+add(77, 79, C(T["drag"], drag="MIDI"))
+add(79, 80, S(pane(282), pane(521), pane(882)))
+# bars 20-21: COLOR and the roller
+add(80, 82, C(T["color"], text="COLOR", sub="every drum has a second voice", accent=ORANGE, tag="HOLD COLOR"))
+add(82, 83, C(T["steps"], accent=ORANGE))
+add(83, 84, S(pane(282), pane(521), pane(1062), accent=ORANGE))
+add(84, 86, C(T["roller"], text="ROLLER", sub="1/4 · 1/8 · 1/16 · 1/32", tag="STEPS 9-12"))
+add(86, 88, C(T["roller"], glitch=4))
+# bars 22-23: VIBE - the breakdown (the DUB WASP kit)
+add(88, 90, C(T["kit_t"], tag="DUB WASP"))
+add(90, 93, C(T["vibe"], text="VIBE MODE", sub="reverb sends · master filter", tag="ORIGINAL | VIBE", top=True))
+add(93, 94, C(T["sends"]))
 add(94, 95, C(T["vibe"]))
 add(95, 96, C(T["sn1"], glitch=4))
-# bars 24-27: the drop
-drop = [F(flash=1.0, shake=2.5), C(T["kick"]), S(pane(282), pane(521), pane(882)), C(M["top_r"]),
-        C(T["pads"]), C(T["output"]), S(pane(401), pane(641), pane(1002)), C(T["fm"]),
-        C(T["steps"]), C(T["vibe"]), C(T["hats"]), F()]
+# bars 24-29: the drop and the last run - a kit change on the bars 26, 27, 28 and 29
+drop = [F(flash=1.0, shake=2.5, tag="DROP"), C(T["kick"]), S(pane(282), pane(521), pane(882)), C(M["top_r"]),
+        C(T["output"], text="DISTORTION", sub="from dirty to oblivion", accent=ORANGE), C(T["output"], accent=ORANGE),
+        S(pane(401), pane(641), pane(1062)), C(T["fm"]),
+        C(T["kit"]), C(T["kick"]), C(T["pads"]), C(T["hats"]),
+        C(T["kit_t"], flash=0.4), C(T["sn1"]), C(T["roller"]), C(T["roller"]),
+        F(flash=1.0, shake=2.5), S(pane(282), pane(521), pane(1062)), C(T["kit"]), C(M["mid_l"]),
+        C(T["kit_t"]), S(pane(401), pane(882)), C(T["sends"]), C(M["top_l"])]
 for j, sh in enumerate(drop):
     sh.setdefault("glitch", 2)
-    if j == 0:
-        sh["tag"] = "DROP"
-    add(96 + j * (8 / len(drop)), 96 + (j + 1) * (8 / len(drop)), sh)
-# bar 26: the looper - stutter cuts
-add(104, 106, C(T["strip"], text="LOOPER", sub="loop the bar on the fly", tag="SHIFT + 9"))
-for j in range(4):
-    add(106 + j * 0.5, 106.5 + j * 0.5, C([T["kick"], T["strip"], T["pads"], T["strip"]][j], glitch=2))
-# bar 27: the roll into the last part
-for j in range(8):
-    add(108 + j * 0.5, 108.5 + j * 0.5, C([T["sn1"], T["strip"]][j % 2], glitch=2, flash=0.25 * (j / 7)))
-# bars 28-29: the last run
-fin = [F(flash=1.0, shake=2.5), S(pane(282), pane(521), pane(1002)), C(T["output"]), C(M["mid_l"]),
-       C(T["display"]), S(pane(401), pane(882)), C(T["sends"]), C(M["top_l"])]
-for j, sh in enumerate(fin):
-    sh.setdefault("glitch", 2)
-    add(112 + j, 113 + j, sh)
+    add(96 + j, 97 + j, sh)
 # bars 30-31: the end card
 add(120, 128, dict(kind="end"))
 SHOTS.sort(key=lambda s: s[0])
@@ -247,8 +235,8 @@ def shake(a, amt, f):
     return np.roll(np.roll(a, dy, axis=0), dx, axis=1)
 
 _text_cache = {}
-def text_layer(text, sub, accent, tag, top=False):
-    key = (text, sub, accent, tag, top)
+def text_layer(text, sub, accent, tag, top=False, tag_low=False):
+    key = (text, sub, accent, tag, top, tag_low)
     if key in _text_cache:
         return _text_cache[key]
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -273,8 +261,9 @@ def text_layer(text, sub, accent, tag, top=False):
             d.text((x0 + 4, y0 + (tb[3] - tb[1]) + 40), sub.upper(), font=fs, fill=accent + (255,))
     if tag:
         fm = font(FONT_MONO, 26)
-        d.rectangle((60, 54, 72, 90), fill=accent + (255,))
-        d.text((88, 56), tag, font=fm, fill=(235, 245, 250, 230))
+        ty = H - 130 if tag_low else 54        # (low: under a framing of the kit bar, which fills the top)
+        d.rectangle((60, ty, 72, ty + 36), fill=accent + (255,))
+        d.text((88, ty + 2), tag, font=fm, fill=(235, 245, 250, 230))
     _text_cache[key] = lay
     return lay
 
@@ -301,6 +290,63 @@ def over(base, a):
     al = a[..., 3:4] / 255.0
     return base * (1 - al) + a[..., :3] * al
 
+# the pattern dragged out of its key: a cursor, the file under it, into a DAW track that appears at the right
+KEYS = {"WAV": (521, 866), "MIDI": (583, 866)}
+def drag_overlay(a, rect, which, t):
+    x, y, w, h = rect
+    kx, ky = KEYS[which]
+    sx, sy = (kx - x) / w * W, (ky - y) / h * H
+    ex, ey = W * 0.80, H * 0.30
+    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    # the DAW lane: a dark track, the clip landing in it
+    k_lane = min(1.0, max(0.0, (t - 6) / 6))
+    if k_lane > 0:
+        lx0, ly0, lx1, ly1 = W * 0.60, H * 0.20, W * 0.97, H * 0.40
+        d.rounded_rectangle((lx0, ly0, lx1, ly1), 14, fill=(18, 20, 24, int(235 * k_lane)), outline=(80, 90, 100, int(255 * k_lane)), width=3)
+        d.text((lx0 + 22, ly0 + 14), "AUDIO 1" if which == "WAV" else "MIDI 1", font=font(FONT_MONO, 28), fill=(200, 210, 220, int(255 * k_lane)))
+    T0, T1 = 10, 40
+    if t < T0:          # the cursor comes to the key
+        u = 1 - (1 - t / T0) ** 3
+        cx, cy = sx + (1 - u) * 260, sy + (1 - u) * 180
+        chip = False
+    elif t < T1:        # pressed: the file follows
+        u = (t - T0) / (T1 - T0)
+        u = u * u * (3 - 2 * u)
+        cx, cy = sx + (ex - sx) * u, sy + (ey - sy) * u - math.sin(u * math.pi) * 120
+        chip = True
+    else:
+        cx, cy = ex + 40, ey + 40
+        chip = False
+    name = "DRUMFRUIT INSECT.wav" if which == "WAV" else "DRUMFRUIT INSECT.mid"
+    col_ = CYAN if which == "WAV" else ORANGE
+    fs = font(FONT_SUB, 34)
+    if chip:
+        tb = d.textbbox((0, 0), name, font=fs)
+        cw = tb[2] - tb[0] + 90
+        d.rounded_rectangle((cx + 18, cy + 18, cx + 18 + cw, cy + 82), 12, fill=(24, 26, 30, 235), outline=col_ + (255,), width=3)
+        d.rectangle((cx + 34, cy + 32, cx + 58, cy + 68), fill=col_ + (255,))
+        d.text((cx + 72, cy + 30), name, font=fs, fill=(240, 240, 240, 255))
+    if t >= T1:         # the clip in the lane
+        lx0, ly0, lx1, ly1 = W * 0.60, H * 0.20, W * 0.97, H * 0.40
+        cx0, cy0, cx1, cy1 = lx0 + 20, ly0 + 64, lx1 - 20, ly1 - 18
+        d.rounded_rectangle((cx0, cy0, cx1, cy1), 8, fill=col_ + (200,))
+        d.text((cx0 + 14, cy0 + 6), name, font=font(FONT_SUB, 26), fill=(10, 12, 14, 255))
+        rng = np.random.default_rng(3)
+        mid = (cy0 + cy1) / 2 + 12
+        for i in range(int(cx1 - cx0) // 18):
+            xx = cx0 + 10 + i * 18
+            if which == "WAV":
+                hh = (0.9 if i % 8 == 0 else 0.35 + 0.3 * rng.random()) * (cy1 - cy0 - 44) / 2
+                d.line((xx, mid - hh, xx, mid + hh), fill=(10, 12, 14, 220), width=6)
+            elif i % 2 == 0:
+                yy = cy0 + 40 + rng.integers(0, int(cy1 - cy0 - 52))
+                d.rectangle((xx, yy, xx + 22, yy + 8), fill=(10, 12, 14, 220))
+    # the cursor: an arrow
+    arrow = [(0, 0), (0, 46), (12, 35), (21, 56), (29, 52), (20, 32), (35, 32)]
+    d.polygon([(cx + px, cy + py) for px, py in arrow], fill=(255, 255, 255, 255), outline=(0, 0, 0, 255))
+    return over(a, np.asarray(lay).astype(np.float32))
+
 # the title and the end card: drawn once
 def title_card(src, f, t):
     bg = np.asarray(full(src)).astype(np.float32) * 0.35
@@ -312,7 +358,7 @@ def title_card(src, f, t):
         x = (W - (tb[2] - tb[0])) // 2
         d.text((x, y - tb[1]), word, font=fb, fill=(255, 255, 255, 255))
     fs = font(FONT_MONO, 30)
-    sub = "ANALOG DRUM MACHINE PLUGIN  //  VST3 · AU · LV2"
+    sub = "ANALOG DRUM MACHINE PLUGIN  //  NEW: KITS"
     tb = d.textbbox((0, 0), sub, font=fs)
     d.text(((W - tb[2]) // 2, 880), sub, font=fs, fill=CYAN + (255,))
     a = np.asarray(lay).astype(np.float32)
@@ -334,7 +380,7 @@ def end_card(src, f, t):
     tb = d.textbbox((0, 0), "DRUMFRUIT INSECT", font=fb)
     d.text(((W - (tb[2] - tb[0])) // 2, 250 - tb[1]), "DRUMFRUIT INSECT", font=fb, fill=(255, 255, 255, 255))
     fs = font(FONT_SUB, 46)
-    for i, (line, col_) in enumerate((("FREE  ·  VST3 · AU · LV2 · STANDALONE", CYAN), ("WINDOWS  ·  MAC  ·  LINUX", (235, 235, 235)))):
+    for i, (line, col_) in enumerate((("NEW IN 1.6: KITS  ·  FREE", CYAN), ("VST3 · AU · LV2  ·  WINDOWS · MAC · LINUX", (235, 235, 235)))):
         tb = d.textbbox((0, 0), line, font=fs)
         d.text(((W - tb[2]) // 2, 520 + i * 70), line, font=fs, fill=col_ + (255,))
     fm = font(FONT_MONO, 34)
@@ -391,6 +437,8 @@ def frame(f):
         m = np.clip((d - hw) / (hw * 0.6), 0, 1)
         m = m * m * (3 - 2 * m)
         a = a * (1 - 0.55 * m)[None, :, None]
+    if kind == "crop" and shot.get("drag"):
+        a = drag_overlay(a, shot["rect"], shot["drag"], t_in)
     a = shake(a, push[f] * shot.get("shake", 1.0), f)
     g = shot.get("glitch", 2)
     if t_in < g:
@@ -399,7 +447,8 @@ def frame(f):
     if fl > 0 and t_in < 4:
         a = a + (255 - a) * fl * (1 - t_in / 4.0) ** 2
     if shot.get("text") or shot.get("tag"):
-        a = over(a, wipe(text_layer(shot.get("text"), shot.get("sub"), accent, shot.get("tag"), shot.get("top", False)), t_in, t_out))
+        a = over(a, wipe(text_layer(shot.get("text"), shot.get("sub"), accent, shot.get("tag"), shot.get("top", False),
+                                       kind == "crop" and shot["rect"][1] < 20), t_in, t_out))
     # the HUD: the bar counter and a thin progress line
     return finish(a, f)
 
@@ -411,7 +460,6 @@ def hud(a, f):
         lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(lay)
         fm = font(FONT_MONO, 22)
-        d.text((W - 300, 58), "BAR %02d / 32   128 BPM" % bar, font=fm, fill=(230, 240, 245, 170))
         d.text((W - 200, H - 70), "swtdr34mz", font=fm, fill=(230, 240, 245, 150))
         _hud.clear()
         _hud[key] = np.asarray(lay).astype(np.float32)

@@ -625,6 +625,16 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
     xml->removeAttribute("kit");
     xml->removeAttribute("kitName");
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    /* every parameter set to its saved value, also a switch whose (unsnapped) value would round to it already -
+       replaceState leaves those, and a host that set 0.3 on a switch reads 0.3 back instead of the saved 0 */
+    for (int p = 0; p < NPARAM; ++p) {
+        auto *v = apvts.getRawParameterValue(PARAMS[p].id);
+        if (v != nullptr) {
+            float n = params[p]->convertTo0to1(v->load());
+            if (n != params[p]->getValue())
+                params[p]->setValueNotifyingHost(n);
+        }
+    }
     for (int i = 0; i < getNumPrograms(); ++i)
         if (kitName.isNotEmpty() && getProgramName(i) == kitName)
             kit = i;

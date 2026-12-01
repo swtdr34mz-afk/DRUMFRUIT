@@ -285,6 +285,30 @@ int main(int argc, char **argv)
         std::printf("kit test: %d of %d kits load clean\n", okKits, df::NKITS);
         if (okKits != df::NKITS)
             return 1;
+        /* the state test as pluginval does it: random values, saved; others; the saved ones restored */
+        juce::Random rnd(99);
+        auto &ps = proc.getParameters();
+        std::vector<float> want;
+        for (auto *p : ps)
+            p->setValueNotifyingHost(rnd.nextFloat());
+        for (auto *p : ps) {     /* (a switch's value as it is saved: rounded) */
+            auto *r = dynamic_cast<juce::RangedAudioParameter *>(p);
+            want.push_back(r ? r->convertTo0to1(r->convertFrom0to1(p->getValue())) : p->getValue());
+        }
+        juce::MemoryBlock mb;
+        proc.getStateInformation(mb);
+        for (auto *p : ps)
+            p->setValueNotifyingHost(rnd.nextFloat());
+        proc.setStateInformation(mb.getData(), (int)mb.getSize());
+        int bad = 0;
+        for (int i = 0; i < ps.size(); ++i)
+            if (std::fabs(ps[i]->getValue() - want[(size_t)i]) > 0.1f) {
+                if (bad++ < 6)
+                    std::printf("  not restored: %s want %.3f got %.3f\n", ps[i]->getName(40).toRawUTF8(), want[(size_t)i], ps[i]->getValue());
+            }
+        std::printf("state test: %d parameters not restored\n", bad);
+        if (bad)
+            return 1;
     }
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
     f.deleteFile();
