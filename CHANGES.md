@@ -4,6 +4,12 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 1.6.0
+Kits: a new bar over the panel holds the sound of all ten drums - their knobs, Color, accent, the distortion and VIBE with its filter, reverb and sends. Switch kits while the beat plays: tempo, patterns, song and master level stay
+12 factory kits: INSECT CLASSIC, DUSTY BOOM BAP, TECHNO BEETLE, ACID ANT, INDUSTRIAL MOTH, TRAP CRICKET, DUB WASP, LOFI LARVA, GABBER FLY, HOUSE MANTIS, METAL SWARM, TOM SWARM - levelled so that switching does not jump in volume
+SAVE keeps your own kits as files in Documents/DRUMFRUIT INSECT/Kits - share them, drop new ones in. A * after the name shows the kit was changed
+The kits are the plugin's programs in the DAW; the project remembers its kit
+
 ## 1.5.1
 - Fix: the window no longer opens larger than your screen. A fresh install (or a size kept from a bigger screen) now opens at most about 86 % of the screen wide and 78 % high, so the title bar and the resize corner stay in reach - e.g. in Cubase. (Thanks jptoojptoo for the report!)
 

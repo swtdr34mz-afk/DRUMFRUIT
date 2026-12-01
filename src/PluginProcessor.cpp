@@ -104,7 +104,101 @@ DrumfruitProcessor::DrumfruitProcessor()
     loadFactoryPatterns(engine.patterns);
     for (int i = 0; i < NPATTERN; ++i)
         saved[(size_t)i] = engine.patterns[i];
+    loadUserKits();
+    kitLoaded = kitOf(0);
     setupRemote();
+}
+
+/* ======================================================================================== the kits === */
+std::vector<float> DrumfruitProcessor::kitOf(int index) const
+{
+    std::vector<float> v((size_t)NPARAM);
+    if (index >= NKITS && index - NKITS < (int)userKits.size())
+        v = userKits[(size_t)(index - NKITS)].v;
+    else
+        kitValues(index, v.data());
+    v.resize((size_t)NPARAM, 0.0f);
+    return v;
+}
+
+void DrumfruitProcessor::setCurrentProgram(int index)
+{
+    if (index < 0 || index >= getNumPrograms())
+        return;
+    currentKit = index;
+    kitLoaded = kitOf(index);
+    for (int p = 0; p < NPARAM; ++p)
+        if (isKitParam(p)) {
+            params[p]->beginChangeGesture();
+            params[p]->setValueNotifyingHost(kitLoaded[(size_t)p]);
+            params[p]->endChangeGesture();
+        }
+}
+
+const juce::String DrumfruitProcessor::getProgramName(int index)
+{
+    if (index >= 0 && index < NKITS)
+        return KITS[index].name;
+    if (index >= NKITS && index - NKITS < (int)userKits.size())
+        return userKits[(size_t)(index - NKITS)].name;
+    return {};
+}
+
+bool DrumfruitProcessor::kitEdited() const
+{
+    if ((int)kitLoaded.size() != NPARAM)
+        return false;
+    for (int p = 0; p < NPARAM; ++p)
+        if (isKitParam(p) && std::fabs(params[p]->getValue() - kitLoaded[(size_t)p]) > 0.002f)
+            return true;
+    return false;
+}
+
+juce::File DrumfruitProcessor::kitFolder()
+{
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("DRUMFRUIT INSECT").getChildFile("Kits");
+}
+
+void DrumfruitProcessor::loadUserKits()
+{
+    userKits.clear();
+    auto files = kitFolder().findChildFiles(juce::File::findFiles, false, "*.dfkit");
+    files.sort();
+    for (auto &f : files) {
+        std::unique_ptr<juce::XmlElement> x(juce::XmlDocument::parse(f));
+        if (!x || !x->hasTagName("DRUMFRUIT_KIT"))
+            continue;
+        UserKit k;
+        k.name = x->getStringAttribute("name", f.getFileNameWithoutExtension());
+        k.v.resize((size_t)NPARAM);
+        for (int p = 0; p < NPARAM; ++p)
+            k.v[(size_t)p] = (float)juce::jlimit(0.0, 1.0, x->getDoubleAttribute(PARAMS[p].id, PARAMS[p].def));
+        userKits.push_back(std::move(k));
+    }
+}
+
+int DrumfruitProcessor::saveKit(const juce::String &name)
+{
+    auto n = name.trim().isEmpty() ? juce::String("MY KIT") : name.trim().toUpperCase().substring(0, 24);
+    juce::XmlElement x("DRUMFRUIT_KIT");
+    x.setAttribute("name", n);
+    for (int p = 0; p < NPARAM; ++p)
+        if (isKitParam(p))
+            x.setAttribute(PARAMS[p].id, (double)params[p]->getValue());
+    auto dir = kitFolder();
+    if (!dir.createDirectory())
+        return -1;
+    if (!x.writeTo(dir.getChildFile(juce::File::createLegalFileName(n) + ".dfkit")))
+        return -1;
+    loadUserKits();
+    for (int i = 0; i < (int)userKits.size(); ++i)
+        if (userKits[(size_t)i].name == n) {
+            currentKit = NKITS + i;
+            kitLoaded = userKits[(size_t)i].v;
+            updateHostDisplay(ChangeDetails().withProgramChanged(true));
+            return NKITS + i;
+        }
+    return -1;
 }
 
 /* the phone remote: what a phone on the Wi-Fi gets (no pads to play: the Wi-Fi is not tight enough for that) */
@@ -479,6 +573,8 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     for (int i : songCopy())
         sg.add(juce::String(i));
     xml->setAttribute("song", sg.joinIntoString(","));
+    xml->setAttribute("kit", currentKit.load());
+    xml->setAttribute("kitName", getProgramName(currentKit.load()));
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     copyXmlToBinary(*xml, destData);
@@ -523,7 +619,27 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
     }
     xml->removeAttribute("uiScale");
     xml->removeAttribute("uiScaleSet");
+    /* the kit the project had (by its name: the user's kits may have changed since); its knobs come with the state */
+    int kit = xml->getIntAttribute("kit", 0);
+    const auto kitName = xml->getStringAttribute("kitName");
+    xml->removeAttribute("kit");
+    xml->removeAttribute("kitName");
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    /* every parameter set to its saved value, also a switch whose (unsnapped) value would round to it already -
+       replaceState leaves those, and a host that set 0.3 on a switch reads 0.3 back instead of the saved 0 */
+    for (int p = 0; p < NPARAM; ++p) {
+        auto *v = apvts.getRawParameterValue(PARAMS[p].id);
+        if (v != nullptr) {
+            float n = params[p]->convertTo0to1(v->load());
+            if (n != params[p]->getValue())
+                params[p]->setValueNotifyingHost(n);
+        }
+    }
+    for (int i = 0; i < getNumPrograms(); ++i)
+        if (kitName.isNotEmpty() && getProgramName(i) == kitName)
+            kit = i;
+    currentKit = juce::jlimit(0, getNumPrograms() - 1, kit);
+    kitLoaded = kitOf(currentKit.load());
 }
 
 juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new DrumfruitProcessor(); }

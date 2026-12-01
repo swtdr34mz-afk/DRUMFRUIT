@@ -88,6 +88,21 @@ Right-click a knob: the DAW's own menu for it (MIDI learn, automation). Shift ke
 - **Tooltips:** hold the mouse over a control: its name and one line on what it does. The **?** opens the manual and switches the tooltips off and on (for all swtdr34mz plugins).
 default. The project keeps everything: sounds, the 64 patterns, the song.
 
+## Kits
+
+The bar over the panel holds the **kit**: the sound of all ten drums - every instrument's knobs, Color, accent, the
+distortion and the VIBE mode with its filter, reverb and sends. Tempo, patterns, song and the master level are not
+in a kit, so a kit can be switched while the beat plays.
+
+- ◀ ▶ step through the kits; a click on the name lists them all (factory kits, your kits, the kits folder).
+- **SAVE** keeps the sound as your own kit, a file in `Documents/DRUMFRUIT INSECT/Kits` (`.dfkit`) - share it,
+  or drop kits from others into that folder.
+- A `*` after the name: the kit was changed since it was loaded.
+- In the DAW the kits are the plugin's programs; the project remembers the kit.
+
+12 factory kits: INSECT CLASSIC, DUSTY BOOM BAP, TECHNO BEETLE, ACID ANT, INDUSTRIAL MOTH, TRAP CRICKET, DUB WASP,
+LOFI LARVA, GABBER FLY, HOUSE MANTIS, METAL SWARM, TOM SWARM.
+
 ## Drag the pattern into your DAW
 
 Under Sync are two keys, **WAV** and **MIDI**. Grab one and drop it on a track (or the desktop): WAV is the chosen
