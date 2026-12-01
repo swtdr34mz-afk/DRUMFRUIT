@@ -313,11 +313,9 @@ struct Panel::Pad : juce::Component
         }
         auto ctr = getLocalBounds().toFloat().getCentre();
         g.drawImage(cache, juce::Rectangle<float>((float)cache.getWidth() / cacheScale, (float)cache.getHeight() / cacheScale).withCentre(ctr));
-        /* the name on its white tab at the pad's foot */
-        auto tab = juce::Rectangle<float>(w * 0.62f, 12.0f).withCentre({ctr.x, ctr.y + h * 0.5f - 9.0f});
-        g.setColour(juce::Colour(0xffe9ebee).withAlpha(0.92f));
-        g.fillRoundedRectangle(tab, 2.5f);
-        text(g, name, tab.getCentreX(), tab.getCentreY(), 8.5f, juce::Colour(0xff202124), true, tab.getWidth());
+        /* the name printed into the pad's foot, lit from behind (brighter when struck) */
+        text(g, name.toUpperCase(), ctr.x, ctr.y + h * 0.5f - 13.0f, 8.5f,
+             juce::Colour(0xff34322e).interpolatedWith(juce::Colour(0xff1d4fa0), glow).withAlpha(0.82f), true, w - 16.0f);
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
@@ -502,6 +500,24 @@ struct Panel::Display : juce::Component
     }
 };
 
+/* the panel's bands (in the coordinates they are built in) and where each goes: the instruments and the pads to the
+ * top, the sequencer's keys under them, the display, the edit keys and the output circuit to the foot; the VIBE strip
+ * stays */
+const Panel::Band Panel::BANDS[4] = {{0.0f, 165.0f, 685.0f}, {165.0f, 375.0f, 310.0f}, {375.0f, 850.0f, -375.0f}, {850.0f, 940.0f, 0.0f}};
+
+void Panel::relayout()
+{
+    for (auto *c : getChildren()) {
+        auto r = c->getBounds();
+        const float cy = (float)r.getCentreY();
+        for (const auto &b : BANDS)
+            if (cy >= b.y0 && cy < b.y1) {
+                c->setBounds(r.translated(0, (int)b.dy));
+                break;
+            }
+    }
+}
+
 /* ========================================================================================= Panel === */
 Panel::Panel(DrumfruitProcessor &p) : proc(p)
 {
@@ -524,6 +540,7 @@ Panel::Panel(DrumfruitProcessor &p) : proc(p)
     }
     dragWav->setBounds(492, 124, 58, 22);
     dragMidi->setBounds(554, 124, 58, 22);
+    relayout();
     poll();
     startTimerHz(30);
 }
@@ -837,6 +854,8 @@ void Panel::build()
     using M = DrumfruitProcessor;
     uint32_t sd = 1000;
     auto knob = [&](int param, float x, float y, float d = 46.0f, KnobStyle st = KS_WHITE, bool endless = false) {
+        if (st == KS_WHITE && x > 220.0f && y > 430.0f && y < 700.0f)
+            st = KS_ALU;                          /* (the instruments' channels: graphite and aluminium) */
         auto *k = add<Knob>(proc, param, x, y, d, st, sd++, endless);
         knobs.push_back(k);
         return k;
@@ -1085,7 +1104,7 @@ void Panel::build()
     /* the 16 steps */
     for (int i = 0; i < 16; i++) {
         juce::String l = i < 4 ? juce::String::charToString((juce::juce_wchar)('A' + i)) + "\n" + juce::String(i + 1) : juce::String(i + 1);
-        auto *b = btn(258.0f + (float)i * 59.0f, 313.0f, 44.0f, 40.0f, l);
+        auto *b = btn(258.0f + (float)i * 59.0f, 313.0f, 44.0f, 40.0f, l, true);   /* (dark keys: they light up the more)*/
         b->lit = [this, i] { return stepLit(i); };
         b->litColour = [this, i] { return stepColour(i); };
         b->onDown = [this, i] { stepPressed(i); };
@@ -1292,24 +1311,33 @@ void Panel::renderBackground(float sc)
         hot.push_back(k->getBounds().toFloat().getCentre());
     for (auto *p : pads)
         hot.push_back(p->getBounds().toFloat().getCentre());
-    hot.push_back({364, 100});
-    hot.push_back({446, 100});
+    hot.push_back({364, placedY(100)});
+    hot.push_back({446, placedY(100)});
     bg = renderFace((float)W, (float)H, sc, hot);
     /* fingerprints: on the paint, near what is touched most (never on a part: those are drawn above) */
-    addFingerprints(bg, sc, {{318, 520}, {565, 728}, {1052, 515}, {205, 778}, {980, 165}, {700, 360}, {1180, 610}}, 77u);
-    juce::Graphics g(bg);
+    std::vector<juce::Point<float>> prints;
+    for (auto pt : std::initializer_list<juce::Point<float>>{{318, 520}, {565, 728}, {1052, 515}, {205, 778}, {980, 165}, {700, 360}, {1180, 610}})
+        prints.push_back({pt.x, placedY(pt.y)});
+    addFingerprints(bg, sc, prints, 77u);
+    /* the print (lines, names, the display window, the strips, dust and scratches) on a layer of its own, drawn where
+     * it was built, then its bands laid onto the face in their places */
+    juce::Image ink(juce::Image::ARGB, bg.getWidth(), bg.getHeight(), true);
+    {
+    juce::Graphics g(ink);
     g.addTransform(juce::AffineTransform::scale(sc));
 
     auto frame = [&](juce::Rectangle<float> r) {
         g.setColour(INK_LIGHT.withAlpha(0.85f));
         g.drawRoundedRectangle(r, 2.0f, 1.1f);
     };
+    /* a box's name: set into a gap of its top line, no box around it */
     auto tab = [&](juce::Rectangle<float> r, const juce::String &s) {
-        g.setColour(juce::Colour(0xffe2e0da));
-        g.fillRect(r);
-        g.setColour(INK_LIGHT.withAlpha(0.85f));
-        g.drawRect(r, 1.0f);
-        text(g, s, r.getCentreX(), r.getCentreY(), 9.5f, INK, true, r.getWidth());
+        auto f = font(9.5f, true);
+        const float tw = juce::GlyphArrangement::getStringWidth(f, s) * 1.12f + 18.0f;
+        auto gap = juce::Rectangle<float>(tw, 6.0f).withCentre({r.getCentreX(), r.getY()});
+        auto px = (gap * sc).getSmallestIntegerContainer().getIntersection(ink.getBounds());
+        ink.clear(px);                           /* (the line broken: the face shows through) */
+        text(g, s, r.getCentreX(), r.getY(), 9.5f, INK, true, tw);
     };
 
     /* the display window: black, glossy, its bevel */
@@ -1319,12 +1347,35 @@ void Panel::renderBackground(float sc)
         g.fillRoundedRectangle(r.expanded(1.6f), 6.5f);
         g.setGradientFill(juce::ColourGradient(juce::Colour(0xff121314), r.getX(), r.getY(), juce::Colour(0xff050505), r.getX(), r.getBottom(), false));
         g.fillRoundedRectangle(r, 5.5f);
+        /* the maker's beetle: a shell split down the back, its head, two antennae, six legs */
+        {
+            const float bx = 99.0f, by = 45.0f;
+            g.setColour(ORANGE);
+            g.fillEllipse(bx - 7.0f, by - 6.5f, 14.0f, 17.0f);
+            g.setColour(juce::Colour(0xff121314));
+            g.drawLine(bx, by - 5.0f, bx, by + 10.5f, 1.2f);
+            g.fillEllipse(bx - 3.2f, by - 10.5f, 6.4f, 5.2f);
+            g.setColour(ORANGE.brighter(0.15f));
+            juce::Path ant;
+            ant.startNewSubPath(bx - 1.5f, by - 10.0f);
+            ant.quadraticTo(bx - 4.0f, by - 15.0f, bx - 7.5f, by - 15.5f);
+            ant.startNewSubPath(bx + 1.5f, by - 10.0f);
+            ant.quadraticTo(bx + 4.0f, by - 15.0f, bx + 7.5f, by - 15.5f);
+            for (int k = 0; k < 3; k++) {
+                const float ly = by - 1.0f + (float)k * 5.0f;
+                ant.startNewSubPath(bx - 6.5f, ly);
+                ant.lineTo(bx - 10.0f, ly + 2.0f - (float)k);
+                ant.startNewSubPath(bx + 6.5f, ly);
+                ant.lineTo(bx + 10.0f, ly + 2.0f - (float)k);
+            }
+            g.strokePath(ant, juce::PathStrokeType(1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
         g.setColour(juce::Colour(0xffeceae4));
         g.setFont(font(23.0f, true));
-        g.drawText("DRUMFRUIT INSECT", juce::Rectangle<float>(101, 28, 320, 28), juce::Justification::centredLeft, false);
+        g.drawText("DRUMFRUIT INSECT", juce::Rectangle<float>(115, 28, 320, 28), juce::Justification::centredLeft, false);
         g.setColour(juce::Colour(0xffbdbab3));
         g.setFont(font(6.8f, true));
-        g.drawText("ANALOG DRUM SYNTHESIZER", juce::Rectangle<float>(102, 53, 200, 10), juce::Justification::centredLeft, false);
+        g.drawText("ANALOG-STYLE DRUM MACHINE  -  SWTDR34MZ", juce::Rectangle<float>(116, 53, 240, 10), juce::Justification::centredLeft, false);
         text(g, "Tempo / Value", 145, 141, 9.5f, juce::Colour(0xffdedbd4), true);
         text(g, "Unquantized", 287, 141, 9.5f, BLUE.brighter(0.2f), true);
         const char *IO[4] = {"INT", "USB", "MIDI", "CLK"};
@@ -1340,11 +1391,16 @@ void Panel::renderBackground(float sc)
     frame({882, 30, 330, 132});
     tab({985, 30, 120, 15}, "OUTPUT CIRCUIT");
     {
-        /* the distortion's orange disc and its scale */
-        g.setColour(ORANGE.withAlpha(0.92f));
-        g.fillEllipse(juce::Rectangle<float>(80, 80).withCentre({946, 98}));
-        g.setColour(ORANGE.darker(0.25f));
-        g.drawEllipse(juce::Rectangle<float>(80, 80).withCentre({946, 98}), 0.8f);
+        /* the distortion's disc: dark graphite, like the VIBE plate, a fine light rim */
+        {
+            auto d = juce::Rectangle<float>(80, 80).withCentre({946, 98});
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3a3c40), d.getX(), d.getY(), juce::Colour(0xff222326), d.getX(), d.getBottom(), false));
+            g.fillEllipse(d);
+            g.setColour(juce::Colours::white.withAlpha(0.16f));
+            g.drawEllipse(d.reduced(0.6f), 0.8f);
+            g.setColour(juce::Colours::black.withAlpha(0.35f));
+            g.drawEllipse(d.expanded(0.4f), 0.8f);
+        }
     }
     text(g, "Distortion", 946, 148, 10.0f, INK, true);
     text(g, "On", 1026, 134, 10.0f, INK, true);
@@ -1420,16 +1476,22 @@ void Panel::renderBackground(float sc)
         const char *name;
     };
     const Col COLS[6] = {{227, 337, "Kick"}, {345, 457, "Snare 1"}, {465, 577, "Snare 2"}, {585, 697, "Tom Hi / Low"}, {705, 817, "Cym / Cow"}, {827, 1178, "FM Drum"}};
-    for (auto &c : COLS) {
-        g.setColour(HEADER);
-        g.fillRect(juce::Rectangle<float>(c.x0, 404, c.x1 - c.x0, 17));
-        text(g, c.name, (c.x0 + c.x1) * 0.5f, 412.5f, 10.5f, INK, true, c.x1 - c.x0);
-    }
-    g.setColour(HEADER);
-    g.fillRect(juce::Rectangle<float>(827, 510, 113, 16));
-    g.fillRect(juce::Rectangle<float>(948, 510, 112, 16));
-    text(g, "Closed Hat", 883, 518, 10.0f, INK, true);
-    text(g, "Open Hat", 1004, 518, 10.0f, INK, true);
+    /* the heads: printed, not boxed - the name in capitals between two fine rules, a dot at each end */
+    auto head = [&](float x0, float x1, float y, const juce::String &nm, float size) {
+        const juce::String up = nm.toUpperCase();
+        auto f = font(size, true);
+        const float tw = juce::GlyphArrangement::getStringWidth(f, up) * 1.12f + 18.0f, cx = (x0 + x1) * 0.5f;
+        g.setColour(INK_LIGHT.withAlpha(0.9f));
+        g.drawLine(x0 + 4.0f, y, cx - tw * 0.5f, y, 1.0f);
+        g.drawLine(cx + tw * 0.5f, y, x1 - 4.0f, y, 1.0f);
+        g.fillEllipse(x0 + 2.0f, y - 1.6f, 3.2f, 3.2f);
+        g.fillEllipse(x1 - 5.2f, y - 1.6f, 3.2f, 3.2f);
+        text(g, up, cx, y, size, INK, true, x1 - x0 - 8.0f);
+    };
+    for (auto &c : COLS)
+        head(c.x0, c.x1, 412.5f, c.name, 10.0f);
+    head(827, 940, 518, "Closed Hat", 9.5f);
+    head(948, 1060, 518, "Open Hat", 9.5f);
     g.setColour(INK_LIGHT.withAlpha(0.7f));
     for (float x : {341.0f, 461.0f, 581.0f, 701.0f, 821.0f})
         g.drawLine(x, 404, x, 728, 0.9f);
@@ -1512,7 +1574,7 @@ void Panel::renderBackground(float sc)
         if (k->style == KS_ENCODER)
             continue;
         /* the scale: 21 ticks round it, longer at both ends and the middle */
-        auto c = k->getBounds().toFloat().getCentre();
+        auto c = builtAt(k->getBounds().toFloat().getCentre());
         const bool onPlate = c.y > 850.0f;
         float r0 = k->d * 0.5f + (onPlate ? 2.5f : 4.0f);
         g.setColour(k->param == proc.param(P_DIST) ? juce::Colour(0xff3a1c0c) : onPlate ? juce::Colour(0xffb8b5ae) : INK);
@@ -1532,15 +1594,25 @@ void Panel::renderBackground(float sc)
     g.drawLine(160, 792, 160, 811, 1.0f);
     /* the orange strip: Color's names under the pads */
     {
+        /* (now a graphite plate like the VIBE strip's: brushed, its top edge catching the light) */
         auto strip = juce::Rectangle<float>(100, 806, 1082, 40);
-        g.setColour(ORANGE);
-        g.fillRect(strip);
-        g.setColour(ORANGE.darker(0.3f).withAlpha(0.6f));
-        g.drawLine(strip.getX(), strip.getY(), strip.getRight(), strip.getY(), 0.8f);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff34363a), strip.getX(), strip.getY(), juce::Colour(0xff222326), strip.getX(), strip.getBottom(), false));
+        g.fillRoundedRectangle(strip, 3.0f);
+        {
+            juce::Random rr(5150);
+            for (int k = 0; k < 90; k++) {
+                float x = strip.getX() + rr.nextFloat() * strip.getWidth(), l = 20.0f + rr.nextFloat() * 120.0f;
+                float y = strip.getY() + 2.0f + rr.nextFloat() * (strip.getHeight() - 4.0f);
+                g.setColour(juce::Colours::white.withAlpha(0.015f + 0.02f * rr.nextFloat()));
+                g.drawLine(x, y, juce::jmin(strip.getRight() - 2.0f, x + l), y, 0.6f);
+            }
+        }
+        g.setColour(juce::Colours::white.withAlpha(0.14f));
+        g.drawLine(strip.getX() + 3, strip.getY() + 0.6f, strip.getRight() - 3, strip.getY() + 0.6f, 0.8f);
         const char *COLN[8] = {"Drive", "Body", "Clap", "Decay", "Cym Tone", "CH Decay", "Harmonics", "Pitch Env"};
         const float PADX[8] = {282, 401, 521, 641, 761, 882, 1002, 1122};
         for (int i = 0; i < 8; i++)
-            text(g, COLN[i], PADX[i], 836, 10.0f, juce::Colour(0xff2b1a10), true);
+            text(g, COLN[i], PADX[i], 836, 10.0f, juce::Colour(0xffffb347), true);   /* (Color's names: in its orange) */
     }
     text(g, "swtdr34mz", 1218, 924, 8.5f, INK_LIGHT, true, 80);
     /* the print worn a little where hands go, then dust and scratches on the paint */
@@ -1552,6 +1624,17 @@ void Panel::renderBackground(float sc)
         drawDust(g, {20, 20, 1240, 900}, 440, 313u, sc);
     }
     drawDust(g, {74, 27, 547, 130}, 14, 919u, sc);
+    }
+    /* the layout: the bands as drawn, moved into their places (the sounds on top, the sequencer under them, the
+     * display and the transport at the foot - see bandOf) */
+    {
+        juce::Graphics g2(bg);
+        for (const auto &b : BANDS) {
+            auto src = juce::Rectangle<float>(0.0f, b.y0, (float)W, b.y1 - b.y0);
+            auto px = (src * sc).getSmallestIntegerContainer().getIntersection(ink.getBounds());
+            g2.drawImageAt(ink.getClippedImage(px), px.getX(), (int)std::lround((b.y0 + b.dy) * sc));
+        }
+    }
     bgScale = sc;
 }
 

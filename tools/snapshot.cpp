@@ -51,6 +51,7 @@ int main(int argc, char **argv)
         auto &panel = dynamic_cast<DrumfruitEditor *>(qe.get())->getPanel();
         auto src = juce::Desktop::getInstance().getMainMouseSource();
         auto click = [&](float x, float y) {
+            y = dfui::Panel::placedY(y);    /* (the clicks written in the panel's build coordinates) */
             auto *c = panel.getComponentAt((int)x, (int)y);
             if (c == nullptr || c == &panel) {
                 std::printf("nothing to click at %.0f,%.0f\n", x, y);
