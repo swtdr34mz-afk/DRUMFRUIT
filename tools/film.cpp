@@ -113,6 +113,7 @@ int main(int argc, char **argv)
     auto &panel = dynamic_cast<DrumfruitEditor *>(ed.get())->getPanel();
     auto src = juce::Desktop::getInstance().getMainMouseSource();
     auto press = [&](float x, float y, bool down) {
+        y = dfui::Panel::placedY(y);    /* (the presses written in the panel's build coordinates) */
         auto *c = panel.getComponentAt((int)x, (int)y);
         if (c == nullptr || c == &panel)
             return;

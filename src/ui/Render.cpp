@@ -492,7 +492,7 @@ juce::Image renderKnob(float d, KnobStyle style, uint32_t seed, float sc, float 
     const float sector = 6.2831853f / (float)N;
     const bool white = style == KS_WHITE;
     /* the geometry (in R): the collar out to 1, the cap inside it */
-    const float collarIn = white ? 0.86f : 0.66f, apo = 0.76f;
+    const float collarIn = white ? 0.86f : (style == KS_ALU ? 0.70f : 0.66f), apo = 0.76f;
     {
         juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
         parallelRows(S, [&](int y) {
@@ -642,7 +642,85 @@ juce::Image renderKnob(float d, KnobStyle style, uint32_t seed, float sc, float 
                             r = v;
                             g = v * 1.01f;
                             b = v * 1.04f;
-                            if (style == KS_BLACK_POINTER) {
+                            if (style == KS_ALU) {
+                                /* ---- a solid aluminium cap, turned on a lathe and bead-brushed: its top a field of
+                                 * fine concentric rings that catch the light in two bright wedges (along the light,
+                                 * as turned metal does), the room's light above it reflected brighter than the floor
+                                 * below; a polished chamfer round its edge; a turned dimple at its centre; the
+                                 * pointer an engraved line filled with orange paint */
+                                const float chW = 0.055f;
+                                const float la = std::atan2(L.y, L.x), lla = std::atan2(LAMP.y, LAMP.x);
+                                /* the rings: two scales of grooves, so they read as metal, not as stripes */
+                                float rf = rho * R / sc;                                       /* (in panel units) */
+                                float rings = 0.35f * (std::sin(rf * 22.0f + fbm(rho * 30.0f, 1.3f, seed + 41u, 2) * 9.0f) * 0.5f + 0.5f)
+                                              + 0.65f * fbm(rho * 420.0f, pth * 0.15f, seed + 43u, 2);
+                                const float wedge1 = std::pow(std::fabs(std::cos(pth - la)), 14.0f);
+                                float m, rr2, gg2, bb2;
+                                if (in < chW) {
+                                    /* the chamfer: a polished 45 degree ring, mirror-bright where it faces the light */
+                                    float t = in / chW;
+                                    float a = 0.8f * (1.0f - t * 0.45f);
+                                    V3 cn = norm3({std::sin(a) * ct, std::sin(a) * st, std::cos(a)});
+                                    float d1 = juce::jmax(0.0f, dot3(cn, L)), sp = std::pow(juce::jmax(0.0f, dot3(cn, H)), 60.0f);
+                                    float lp = std::pow(juce::jmax(0.0f, dot3(cn, HL)), 90.0f);
+                                    float env = 0.5f + 0.5f * (-cn.y);                         /* (sky above, floor below) */
+                                    m = 0.22f + 0.38f * d1 + 0.12f * env + 0.25f * sp + 0.15f * lp;
+                                    m *= 0.55f + 0.45f * smooth(0.0f, 0.25f, t);              /* (where it stands on the skirt: a dark seam) */
+                                    m *= 0.92f + 0.08f * fbm(pth * 30.0f, t * 4.0f, seed + 45u, 2);
+                                    /* the edge where chamfer meets top: a hairline of light */
+                                    m += 0.25f * smooth(0.75f, 1.0f, t) * (0.5f + 0.5f * std::cos(pth - la));
+                                    rr2 = m; gg2 = m * 1.0f; bb2 = m * 1.03f;
+                                } else {
+                                    /* the top: almost flat, a whisper of a dome */
+                                    float wedge2 = 0.55f * std::pow(std::fabs(std::cos(pth - lla)), 22.0f);
+                                    float wedge = (wedge1 + wedge2) * (0.35f + 0.65f * smooth(0.0f, 0.5f, rho));
+                                    float env = 0.5f - 0.5f * py;                               /* (the room: brighter above) */
+                                    /* matte: bead-blasted over the turning, so no mirror wedges - the light only lifts the
+                                     * rings a touch on its side */
+                                    float base = 0.51f + 0.08f * env + 0.08f * std::cos(pth - la) * smooth(0.0f, 0.8f, rho);
+                                    float sheen = 0.06f * wedge * rings;
+                                    m = base + sheen + 0.09f * (rings - 0.5f) + 0.04f * lamp;
+                                    /* fingers: dull, slightly darker patches where it is held (on a worn knob) */
+                                    float dull = worn * smooth(0.5f, 0.85f, fbm(qx * 4.0f, qy * 4.0f, ws + 17u, 3));
+                                    m = m * (1.0f - 0.10f * dull) + 0.04f * dull - 0.6f * sheen * dull * 0.5f;
+                                    /* the turned dimple at the centre */
+                                    float dr = rho / 0.07f;
+                                    if (dr < 1.0f) {
+                                        float sh = std::cos(pth - la);
+                                        m += (dr > 0.7f ? 0.04f * sh : -0.02f * sh) * (1.0f - dr * 0.3f);
+                                    }
+                                    rr2 = m; gg2 = m * 1.003f; bb2 = m * 1.035f;
+                                }
+                                r = rr2;
+                                g = gg2;
+                                b = bb2;
+                                /* the pointer: engraved from near the centre to the chamfer, filled with orange paint
+                                 * (its groove's lower wall in shadow, the paint rubbed thin on a worn knob) */
+                                float along = -qy, across = qx;
+                                const float hw = 0.028f, a0 = 0.30f, a1 = edgeR - chW - 0.02f;
+                                /* (a slot with rounded ends: the distance to its centre line) */
+                                float ca2 = juce::jlimit(a0, a1, along), dd = std::sqrt(across * across + (along - ca2) * (along - ca2));
+                                if (dd < hw + 0.02f) {
+                                    float e = 1.0f - smooth(hw - 0.006f, hw + 0.006f, dd);
+                                    /* the slot's walls: the one facing the light lit, the other in shadow, a thin dark
+                                     * line where paint meets metal */
+                                    float side = across * std::cos(la) + (along - ca2) * std::sin(la);
+                                    float rim = smooth(hw + 0.02f, hw, dd) * (1.0f - e);
+                                    r -= rim * (side < 0.0f ? 0.25f : -0.12f);
+                                    g -= rim * (side < 0.0f ? 0.25f : -0.12f);
+                                    b -= rim * (side < 0.0f ? 0.25f : -0.12f);
+                                    float paint = 1.0f - wear * 0.45f * smooth(0.5f, 0.75f, fbm(along * 14.0f, across * 30.0f, ws + 13u, 3));
+                                    /* the paint: lacquer orange, a soft gloss along it, sunk a little (its lit edge) */
+                                    float gl = 0.05f * std::pow(juce::jmax(0.0f, 1.0f - std::fabs(across) / hw), 2.0f);
+                                    float inner = smooth(0.0f, hw, dd) * (side < 0.0f ? -0.10f : 0.05f);
+                                    float pr = (0.90f * paint + 0.42f * (1.0f - paint)) + gl + inner;
+                                    float pg = (0.40f * paint + 0.42f * (1.0f - paint)) + gl * 0.7f + inner;
+                                    float pb = (0.10f * paint + 0.43f * (1.0f - paint)) + gl * 0.4f + inner;
+                                    r = r + (pr - r) * e;
+                                    g = g + (pg - g) * e;
+                                    b = b + (pb - b) * e;
+                                }
+                            } else if (style == KS_BLACK_POINTER) {
                                 float along = -qy, across = qx;
                                 if (along > 0.16f && along < edgeR - 0.05f && std::fabs(across) < 0.05f) {
                                     float e = smooth(0.05f, 0.03f, std::fabs(across));
@@ -907,17 +985,18 @@ juce::Image renderPad(float w, float h, uint32_t seed, float sc, float glow)
                         float inner = r3 * 0.5f * hs - juce::jmax(std::fabs(ly), std::fabs(lx) * r3 * 0.5f + std::fabs(ly) * 0.5f);
                         float depth = (1.0f - smooth(0.0f, 0.9f, inner)) * (1.0f - 0.7f * struck) * smooth(bevel * 0.6f, bevel * 1.6f, in);
                         float ll = std::sqrt(lx * lx + ly * ly) + 1e-4f;
-                        n = norm3({n.x + 0.55f * depth * lx / ll, n.y + 0.55f * depth * ly / ll, n.z});
+                        n = norm3({n.x + 0.35f * depth * lx / ll, n.y + 0.35f * depth * ly / ll, n.z});
                         groove = depth;
                     }
                     float diff = juce::jmax(0.0f, dot3(n, L));
                     float spec = (0.05f + 0.1f * struck) * std::pow(juce::jmax(0.0f, dot3(n, H)), 8.0f);
                     float lamp = (0.06f + 0.12f * struck) * std::pow(juce::jmax(0.0f, dot3(n, HL)), 20.0f);
                     float rim = (1.0f - smooth(0.0f, 2.5f, in)) * (0.25f + 0.4f * glow);   /* the backlight on its edge */
-                    float v = (0.035f + 0.045f * diff + spec + lamp) * (1.0f - 0.35f * groove);
-                    r += v + rim * 0.7f;
-                    g += v * 1.01f + rim * 0.8f;
-                    b += v * 1.05f + rim * 0.95f;
+                    /* light silicone, warm grey like the knobs' caps (a little darker where worn by fingers) */
+                    float v = (0.56f + 0.22f * diff + spec * 1.6f + lamp * 1.4f - 0.05f * struck) * (1.0f - 0.07f * groove);
+                    r += v * 1.0f + rim * 0.25f;
+                    g += v * 0.975f + rim * 0.3f;
+                    b += v * 0.92f + rim * 0.38f;
                     a += 1.0f;
                 }
             if (a > 0.0f) {

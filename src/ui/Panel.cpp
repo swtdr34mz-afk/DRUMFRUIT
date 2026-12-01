@@ -315,7 +315,7 @@ struct Panel::Pad : juce::Component
         g.drawImage(cache, juce::Rectangle<float>((float)cache.getWidth() / cacheScale, (float)cache.getHeight() / cacheScale).withCentre(ctr));
         /* the name printed into the pad's foot, lit from behind (brighter when struck) */
         text(g, name.toUpperCase(), ctr.x, ctr.y + h * 0.5f - 13.0f, 8.5f,
-             juce::Colour(0xffcfe0ff).withAlpha(0.55f + 0.45f * glow), true, w - 16.0f);
+             juce::Colour(0xff34322e).interpolatedWith(juce::Colour(0xff1d4fa0), glow).withAlpha(0.82f), true, w - 16.0f);
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
@@ -854,6 +854,8 @@ void Panel::build()
     using M = DrumfruitProcessor;
     uint32_t sd = 1000;
     auto knob = [&](int param, float x, float y, float d = 46.0f, KnobStyle st = KS_WHITE, bool endless = false) {
+        if (st == KS_WHITE && x > 220.0f && y > 430.0f && y < 700.0f)
+            st = KS_ALU;                          /* (the instruments' channels: graphite and aluminium) */
         auto *k = add<Knob>(proc, param, x, y, d, st, sd++, endless);
         knobs.push_back(k);
         return k;
@@ -1102,7 +1104,7 @@ void Panel::build()
     /* the 16 steps */
     for (int i = 0; i < 16; i++) {
         juce::String l = i < 4 ? juce::String::charToString((juce::juce_wchar)('A' + i)) + "\n" + juce::String(i + 1) : juce::String(i + 1);
-        auto *b = btn(258.0f + (float)i * 59.0f, 313.0f, 44.0f, 40.0f, l);
+        auto *b = btn(258.0f + (float)i * 59.0f, 313.0f, 44.0f, 40.0f, l, true);   /* (dark keys: they light up the more)*/
         b->lit = [this, i] { return stepLit(i); };
         b->litColour = [this, i] { return stepColour(i); };
         b->onDown = [this, i] { stepPressed(i); };
@@ -1389,11 +1391,16 @@ void Panel::renderBackground(float sc)
     frame({882, 30, 330, 132});
     tab({985, 30, 120, 15}, "OUTPUT CIRCUIT");
     {
-        /* the distortion's orange disc and its scale */
-        g.setColour(ORANGE.withAlpha(0.92f));
-        g.fillEllipse(juce::Rectangle<float>(80, 80).withCentre({946, 98}));
-        g.setColour(ORANGE.darker(0.25f));
-        g.drawEllipse(juce::Rectangle<float>(80, 80).withCentre({946, 98}), 0.8f);
+        /* the distortion's disc: dark graphite, like the VIBE plate, a fine light rim */
+        {
+            auto d = juce::Rectangle<float>(80, 80).withCentre({946, 98});
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3a3c40), d.getX(), d.getY(), juce::Colour(0xff222326), d.getX(), d.getBottom(), false));
+            g.fillEllipse(d);
+            g.setColour(juce::Colours::white.withAlpha(0.16f));
+            g.drawEllipse(d.reduced(0.6f), 0.8f);
+            g.setColour(juce::Colours::black.withAlpha(0.35f));
+            g.drawEllipse(d.expanded(0.4f), 0.8f);
+        }
     }
     text(g, "Distortion", 946, 148, 10.0f, INK, true);
     text(g, "On", 1026, 134, 10.0f, INK, true);
@@ -1587,15 +1594,25 @@ void Panel::renderBackground(float sc)
     g.drawLine(160, 792, 160, 811, 1.0f);
     /* the orange strip: Color's names under the pads */
     {
+        /* (now a graphite plate like the VIBE strip's: brushed, its top edge catching the light) */
         auto strip = juce::Rectangle<float>(100, 806, 1082, 40);
-        g.setColour(ORANGE);
-        g.fillRect(strip);
-        g.setColour(ORANGE.darker(0.3f).withAlpha(0.6f));
-        g.drawLine(strip.getX(), strip.getY(), strip.getRight(), strip.getY(), 0.8f);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff34363a), strip.getX(), strip.getY(), juce::Colour(0xff222326), strip.getX(), strip.getBottom(), false));
+        g.fillRoundedRectangle(strip, 3.0f);
+        {
+            juce::Random rr(5150);
+            for (int k = 0; k < 90; k++) {
+                float x = strip.getX() + rr.nextFloat() * strip.getWidth(), l = 20.0f + rr.nextFloat() * 120.0f;
+                float y = strip.getY() + 2.0f + rr.nextFloat() * (strip.getHeight() - 4.0f);
+                g.setColour(juce::Colours::white.withAlpha(0.015f + 0.02f * rr.nextFloat()));
+                g.drawLine(x, y, juce::jmin(strip.getRight() - 2.0f, x + l), y, 0.6f);
+            }
+        }
+        g.setColour(juce::Colours::white.withAlpha(0.14f));
+        g.drawLine(strip.getX() + 3, strip.getY() + 0.6f, strip.getRight() - 3, strip.getY() + 0.6f, 0.8f);
         const char *COLN[8] = {"Drive", "Body", "Clap", "Decay", "Cym Tone", "CH Decay", "Harmonics", "Pitch Env"};
         const float PADX[8] = {282, 401, 521, 641, 761, 882, 1002, 1122};
         for (int i = 0; i < 8; i++)
-            text(g, COLN[i], PADX[i], 836, 10.0f, juce::Colour(0xff2b1a10), true);
+            text(g, COLN[i], PADX[i], 836, 10.0f, juce::Colour(0xffffb347), true);   /* (Color's names: in its orange) */
     }
     text(g, "swtdr34mz", 1218, 924, 8.5f, INK_LIGHT, true, 80);
     /* the print worn a little where hands go, then dust and scratches on the paint */
