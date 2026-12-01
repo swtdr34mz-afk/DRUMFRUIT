@@ -26,6 +26,26 @@ public:
     /* the parameter (or the label) of the control c (tooltips: SwtdHelp.h) */
     static juce::AudioProcessorParameter *tipParam(juce::Component &c, juce::String &label);
     static constexpr int W = 1280, H = 940;
+    /* the layout's bands (see Panel.cpp): a point as built, where it is now */
+    struct Band {
+        float y0, y1, dy;
+    };
+    static const Band BANDS[4];
+    static float placedY(float y)
+    {
+        for (const auto &b : BANDS)
+            if (y >= b.y0 && y < b.y1)
+                return y + b.dy;
+        return y;
+    }
+    /* and back: a point as placed, where it was built */
+    static juce::Point<float> builtAt(juce::Point<float> p)
+    {
+        for (const auto &b : BANDS)
+            if (p.y - b.dy >= b.y0 && p.y - b.dy < b.y1)
+                return {p.x, p.y - b.dy};
+        return p;
+    }
     explicit Panel(DrumfruitProcessor &);
     ~Panel() override;
     void paint(juce::Graphics &) override;
@@ -75,6 +95,7 @@ private:
     Strip *strip = nullptr;
 
     void build();
+    void relayout();
     void renderBackground(float sc);
     void timerCallback() override { poll(); }
     void stepPressed(int i);

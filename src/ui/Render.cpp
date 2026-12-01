@@ -209,6 +209,15 @@ inline float boxDist(float px, float py, float hw, float hh, float rad)
     float o = std::sqrt(std::max(qx, 0.0f) * std::max(qx, 0.0f) + std::max(qy, 0.0f) * std::max(qy, 0.0f));
     return o + std::min(std::max(qx, qy), 0.0f) - rad;
 }
+/* a flat-topped hexagon's signed distance (half width hw, half height hh, corners rounded by rad) */
+inline float hexDist(float px, float py, float hw, float hh, float rad)
+{
+    hw -= rad, hh -= rad;
+    float ax = std::fabs(px), ay = std::fabs(py);
+    float len = std::sqrt(hh * hh + 0.25f * hw * hw);
+    float d = std::max(ay - hh, (hh * ax + 0.5f * hw * ay - hh * hw) / len);
+    return d - rad;
+}
 /* a fingerprint's grease at (u, v) in its own frame (-1..1): its ridges in whorls, smeared, faded to its edge */
 float printAt(float u, float v, uint32_t seed, float ridges)
 {
@@ -834,7 +843,7 @@ juce::Image renderPad(float w, float h, uint32_t seed, float sc, float glow)
     const float cx = (float)SW * 0.5f, cy = (float)SH * 0.5f;
     const float hw = w * 0.5f, hh = h * 0.5f;
     /* the well in the panel (a bezel lit white-blue from below), the pad in it */
-    const float wellR = 5.5f, padIn = 3.0f, padR = 4.5f;
+    const float wellR = 11.0f, padIn = 3.0f, padR = 9.0f;
     Rng rnd(seed);
     const float worn = rnd.range(0.0f, 1.0f);
     parallelRows(SH, [&](int y) {
@@ -868,8 +877,9 @@ juce::Image renderPad(float w, float h, uint32_t seed, float sc, float glow)
                     }
                     /* the pad: black silicone, a soft dome, a fine matte texture; shinier where struck */
                     float in = -dPad, bevel = 4.0f;
-                    float ex = px - juce::jlimit(-hw + padIn + padR + bevel, hw - padIn - padR - bevel, px);
-                    float ey = py - juce::jlimit(-hh + padIn + padR + bevel, hh - padIn - padR - bevel, py);
+                    /* the dome's slope: outward, along the hexagon's own edge */
+                    float ex = boxDist(px + 0.5f, py, hw - padIn, hh - padIn, padR) - boxDist(px - 0.5f, py, hw - padIn, hh - padIn, padR);
+                    float ey = boxDist(px, py + 0.5f, hw - padIn, hh - padIn, padR) - boxDist(px, py - 0.5f, hw - padIn, hh - padIn, padR);
                     float el = std::sqrt(ex * ex + ey * ey);
                     V3 n{0, 0, 1};
                     if (in < bevel && el > 0.0f) {
@@ -879,11 +889,32 @@ juce::Image renderPad(float w, float h, uint32_t seed, float sc, float glow)
                     float tex = fbm(px * 0.9f, py * 0.9f, seed, 2);
                     n = norm3({n.x + (tex - 0.5f) * 0.15f, n.y + (fbm(px * 0.9f + 5.0f, py * 0.9f, seed, 2) - 0.5f) * 0.15f, n.z});
                     float struck = worn * std::exp(-(px * px + (py + 6.0f) * (py + 6.0f)) / (hw * hw * 0.35f));
+                    /* the honeycomb moulded into the silicone (an insect's): shallow grooves between the cells, worn
+                     * smoother where the pad is struck most */
+                    float groove = 0.0f;
+                    if (in > bevel * 0.6f) {
+                        const float hs = 6.2f, r3 = 1.7320508f;
+                        float bestD = 1e9f, lx = 0.0f, ly = 0.0f;
+                        int ci = (int)std::floor(px / (1.5f * hs));
+                        for (int i = ci - 1; i <= ci + 1; i++) {
+                            float cxh = (float)i * 1.5f * hs, off = (i & 1) ? r3 * hs * 0.5f : 0.0f;
+                            int cj = (int)std::floor((py - off) / (r3 * hs));
+                            for (int j = cj - 1; j <= cj + 1; j++) {
+                                float cyh = (float)j * r3 * hs + off, dx = px - cxh, dy = py - cyh, dd = dx * dx + dy * dy;
+                                if (dd < bestD) bestD = dd, lx = dx, ly = dy;
+                            }
+                        }
+                        float inner = r3 * 0.5f * hs - juce::jmax(std::fabs(ly), std::fabs(lx) * r3 * 0.5f + std::fabs(ly) * 0.5f);
+                        float depth = (1.0f - smooth(0.0f, 0.9f, inner)) * (1.0f - 0.7f * struck) * smooth(bevel * 0.6f, bevel * 1.6f, in);
+                        float ll = std::sqrt(lx * lx + ly * ly) + 1e-4f;
+                        n = norm3({n.x + 0.55f * depth * lx / ll, n.y + 0.55f * depth * ly / ll, n.z});
+                        groove = depth;
+                    }
                     float diff = juce::jmax(0.0f, dot3(n, L));
                     float spec = (0.05f + 0.1f * struck) * std::pow(juce::jmax(0.0f, dot3(n, H)), 8.0f);
                     float lamp = (0.06f + 0.12f * struck) * std::pow(juce::jmax(0.0f, dot3(n, HL)), 20.0f);
                     float rim = (1.0f - smooth(0.0f, 2.5f, in)) * (0.25f + 0.4f * glow);   /* the backlight on its edge */
-                    float v = 0.035f + 0.045f * diff + spec + lamp;
+                    float v = (0.035f + 0.045f * diff + spec + lamp) * (1.0f - 0.35f * groove);
                     r += v + rim * 0.7f;
                     g += v * 1.01f + rim * 0.8f;
                     b += v * 1.05f + rim * 0.95f;
