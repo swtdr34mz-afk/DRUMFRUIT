@@ -38,11 +38,11 @@ float physScale(juce::Graphics &g) { return g.getInternalContext().getPhysicalPi
 
 /* the print: a size up from the DrumBrute's own so it reads at the window's size (users found it too small); where its
    place is narrow, squeezed a little rather than cut */
-constexpr float PRINT = 1.15f;
+constexpr float PRINT = 1.3f;     /* (1.3: readable on a 1080p screen too; the small print a little more, below) */
 void text(juce::Graphics &g, const juce::String &s, float cx, float cy, float size, juce::Colour c, bool bold = false, float w = 160.0f)
 {
     g.setColour(c);
-    size *= PRINT;
+    size = size < 10.0f ? juce::jmin(13.5f, size * PRINT * 1.12f) : size * PRINT;
     g.setFont(font(size, bold));
     auto f = g.getCurrentFont();
     float tw = juce::GlyphArrangement::getStringWidth(f, s);
@@ -1407,7 +1407,7 @@ void Panel::renderBackground(float sc)
     const char *SUB[16] = {"1/8", "1/8T", "1/16", "1/16T", "1/32", "", "", "", "", "", "", "", "", "At End", "Global BPM", "Polyrhythm"};
     for (int i = 0; i < 16; i++)
         if (*SUB[i])
-            text(g, SUB[i], 258.0f + (float)i * 59.0f, 352, 9.0f, BLUE, true, 70);
+            text(g, SUB[i], 258.0f + (float)i * 59.0f, 352, 9.0f, BLUE, true, 54);   /* (steps 59 apart: a long name squeezed, not into its neighbour) */
     g.setColour(BLUE);
     g.drawLine(258 + 8 * 59 - 18, 345, 258 + 11 * 59 + 18, 345, 0.9f);
     text(g, "Roller", 258 + 8.5f * 59 + 30, 353, 9.0f, BLUE, true);
