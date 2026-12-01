@@ -9,6 +9,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
+#include "Kits.h"
 #include "SwtdRemote.h"
 #include "SwtdDrag.h"
 
@@ -31,13 +32,24 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 3.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return "DRUMFRUIT INSECT"; }
+    /* the kits (dsp/Kits.h): the factory ones, then the user's own (SAVE), as the host's programs */
+    int getNumPrograms() override { return df::NKITS + (int)userKits.size(); }
+    int getCurrentProgram() override { return currentKit.load(); }
+    void setCurrentProgram(int index) override;
+    const juce::String getProgramName(int index) override;
     void changeProgramName(int, const juce::String &) override {}
     void getStateInformation(juce::MemoryBlock &destData) override;
     void setStateInformation(const void *data, int sizeInBytes) override;
+
+    struct UserKit {
+        juce::String name;
+        std::vector<float> v;    /* every parameter's value (the ones not in a kit: unused) */
+    };
+    std::vector<UserKit> userKits;
+    static juce::File kitFolder();     /* Documents/DRUMFRUIT INSECT/Kits */
+    void loadUserKits();
+    int saveKit(const juce::String &name);   /* the kit's program number, -1: not written */
+    bool kitEdited() const;                  /* a knob turned since the kit was loaded */
 
     juce::AudioProcessorValueTreeState apvts;
     juce::RangedAudioParameter *param(int p) const { return params[p]; }
@@ -93,6 +105,9 @@ public:
 private:
     void setupRemote();
     df::Engine engine;
+    std::atomic<int> currentKit{0};
+    std::vector<float> kitLoaded;
+    std::vector<float> kitOf(int index) const;
     juce::RangedAudioParameter *params[df::NPARAM] = {};
     std::atomic<bool> internalPlay{false};
     double internalPpq = 0.0;

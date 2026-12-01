@@ -76,6 +76,7 @@ set(DRUMFRUIT_SOURCES
     dsp/Voices.cpp
     dsp/Params.cpp
     dsp/Presets.cpp
+    dsp/Kits.cpp
     swtd-remote/SwtdRemote.cpp)
 target_sources(Drumfruit PRIVATE ${DRUMFRUIT_SOURCES})
 target_include_directories(Drumfruit PRIVATE dsp src swtd-remote swtd-drag)

@@ -8,6 +8,35 @@
 #include "PluginProcessor.h"
 #include "ui/Panel.h"
 
+namespace dfui
+{
+/* the bar over the panel: the kit (back / next, its name - a click lists them all -, SAVE as your own) */
+class Bar : public juce::Component, private juce::Timer
+{
+public:
+    static constexpr int H = 46;
+    explicit Bar(DrumfruitProcessor &p) : proc(p)
+    {
+        timerCallback();
+        startTimerHz(8);
+    }
+    void paint(juce::Graphics &) override;
+    void mouseDown(const juce::MouseEvent &) override;
+    void mouseMove(const juce::MouseEvent &) override { repaint(); }
+    void mouseExit(const juce::MouseEvent &) override { repaint(); }
+
+private:
+    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, NB };
+    juce::Rectangle<float> box(int b) const;
+    void timerCallback() override;
+    void kitMenu();
+    void saveDialog();
+    DrumfruitProcessor &proc;
+    juce::String shown;
+    std::unique_ptr<juce::AlertWindow> dialog;
+};
+} // namespace dfui
+
 class DrumfruitEditor : public juce::AudioProcessorEditor
 {
 public:
@@ -19,6 +48,7 @@ public:
 private:
     DrumfruitProcessor &proc;
     juce::SharedResourcePointer<dfui::Shared> shared;   /* (the fonts: alive as long as the window, let go with it) */
+    dfui::Bar bar{proc};
     dfui::Panel panel;
     bool sized = false;
 private:

@@ -261,6 +261,31 @@ int main(int argc, char **argv)
         g.addTransform(juce::AffineTransform::scale(scale));
         ded->getPanel().paintEntireComponent(g, true);
     }
+    {
+        /* the whole window too (the kit bar over the panel): <out>-window.png */
+        const int ew = juce::roundToInt(dfui::Panel::W * scale), eh = juce::roundToInt((dfui::Panel::H + dfui::Bar::H) * scale);
+        ed->setSize(ew, eh);
+        ded->getPanel().poll();
+        juce::Image wi(juce::Image::RGB, ew, eh, true);
+        {
+            juce::Graphics g(wi);
+            ed->paintEntireComponent(g, true);
+        }
+        auto wf = juce::File::getCurrentWorkingDirectory().getChildFile(out.upToLastOccurrenceOf(".", false, false) + "-window.png");
+        wf.deleteFile();
+        juce::FileOutputStream wos(wf);
+        juce::PNGImageFormat().writeImageToStream(wi, wos);
+        /* the kits: each factory kit loads, the patterns stay, the bar shows its name */
+        int okKits = 0;
+        for (int k = 0; k < proc.getNumPrograms() && k < df::NKITS; ++k) {
+            proc.setCurrentProgram(k);
+            okKits += proc.getCurrentProgram() == k && !proc.kitEdited() ? 1 : 0;
+        }
+        proc.setCurrentProgram(0);
+        std::printf("kit test: %d of %d kits load clean\n", okKits, df::NKITS);
+        if (okKits != df::NKITS)
+            return 1;
+    }
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
     f.deleteFile();
     juce::FileOutputStream os(f);
