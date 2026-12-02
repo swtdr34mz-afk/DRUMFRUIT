@@ -11,6 +11,33 @@ const char *const INST_NAME[NINST] = {"Kick", "Snare 1", "Snare 2", "Tom High", 
 const char *const INST_SHORT[NINST] = {"KICK", "SNR1", "SNR2", "TOMH", "TOML", "CYM", "COWB", "CH", "OH", "FM"};
 const int INST_NOTE[NINST] = {36, 37, 38, 39, 40, 41, 42, 43, 44, 45};
 const int INST_COLOR_NOTE[NINST] = {48, 49, 50, 51, 52, 53, -1, 55, 56, 57};
+const int GM_NOTE[NINST] = {36, 38, 39, 50, 45, 49, 56, 42, 46, 37};
+const int GM_COLOR_NOTE[NINST] = {60, 61, 62, 63, 64, 65, -1, 67, 68, 69};
+
+int instOfNote(int note, bool gm, bool &color)
+{
+    color = false;
+    const int *plain = gm ? GM_NOTE : INST_NOTE, *col = gm ? GM_COLOR_NOTE : INST_COLOR_NOTE;
+    for (int i = 0; i < NINST; ++i) {
+        if (note == plain[i])
+            return i;
+        if (note == col[i]) {
+            color = true;
+            return i;
+        }
+    }
+    if (gm)   /* the map's other notes for the same drums */
+        switch (note) {
+        case 35: return I_KICK;
+        case 40: return I_SN1;
+        case 47: case 48: return I_TOMH;
+        case 41: case 43: return I_TOML;
+        case 51: case 52: case 55: case 57: case 59: return I_CYM;
+        case 44: return I_CH;
+        default: break;
+        }
+    return -1;
+}
 
 const char *const DIV_NAME[NDIV] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
 const char *const FTYPE_NAME[NFTYPE] = {"LP", "BP", "HP"};

@@ -815,10 +815,10 @@ float Panel::stepLit(int i) const
         return 0.0f;
     }
     const int s = proc.page.load() * 16 + i;
-    if (proc.stepNow.load() == s)
+    const int len = snap.lengthOf(proc.selInst.load());
+    if (trackStepNow() == s)
         return 1.0f;
     const Step &st = snap.s[proc.selInst.load()][s];
-    const int len = snap.lengthOf(proc.selInst.load());
     if (!(st.f & S_ON) || s >= len)
         return 0.0f;
     if (s == selStep)
@@ -839,7 +839,7 @@ juce::Colour Panel::stepColour(int i) const
     if (mode == M::M_BANK || mode == M::M_PTRN || mode == M::M_SONG)
         return PINK;
     const int s = proc.page.load() * 16 + i;
-    if (proc.stepNow.load() == s)
+    if (trackStepNow() == s)
         return RED;
     const Step &st = snap.s[proc.selInst.load()][s];
     if (st.f & S_COL)
@@ -1262,8 +1262,8 @@ void Panel::poll()
         repaint();
     wasMoving = moving;
     snap = proc.patternCopy(shownPattern());
-    if (proc.followPage.load() && proc.stepNow.load() >= 0)
-        proc.page = juce::jlimit(0, 3, proc.stepNow.load() / 16);
+    if (proc.followPage.load() && trackStepNow() >= 0)
+        proc.page = juce::jlimit(0, 3, trackStepNow() / 16);
     if (selStep >= snap.lengthOf(proc.selInst.load()))
         selStep = -1;
     for (auto *k : knobs)

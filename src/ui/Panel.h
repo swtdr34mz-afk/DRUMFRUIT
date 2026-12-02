@@ -85,6 +85,12 @@ private:
     std::vector<double> taps;
     int flashStep = -1;
     juce::uint32 flashUntil = 0;
+    /* the running light: the step the shown track is on (with polyrhythm each track wraps at its own length), -1 stopped */
+    int trackStepNow() const
+    {
+        const long long k = proc.stepCount.load();
+        return k < 0 ? -1 : (int)(k % std::max(1, snap.lengthOf(proc.selInst.load())));
+    }
     df::Pattern snap;                              /* the pattern shown, copied once each poll */
     int shownPattern() const;
     void setPatternParam(int n);

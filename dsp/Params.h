@@ -16,6 +16,12 @@ extern const char *const INST_SHORT[NINST];
 /* the instruments' MIDI notes and their Color notes: the Impact's own drum map (36..45, Color 48..57) */
 extern const int INST_NOTE[NINST];
 extern const int INST_COLOR_NOTE[NINST];
+/* the General MIDI drum map (what pad controllers and drum racks send): each drum's note, its other notes, and Color
+   from note 60 up (the cowbell has none) */
+extern const int GM_NOTE[NINST];
+extern const int GM_COLOR_NOTE[NINST];
+/* which drum a note plays (-1: none) and whether as Color */
+int instOfNote(int note, bool gm, bool &color);
 inline bool hasColor(int i) { return i != I_COW; }
 /* the Color lock parameter of an instrument (declared below), -1 for the cowbell */
 int colorParam(int i);

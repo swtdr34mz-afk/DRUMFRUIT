@@ -22,6 +22,7 @@ public:
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout &layouts) const override;
+    static BusesProperties buses();
     void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
 
     juce::AudioProcessorEditor *createEditor() override;
@@ -69,6 +70,12 @@ public:
     /* the sequencer's live controls from the panel (the engine's Live, set each block) */
     std::atomic<bool> recording{false}, unquantized{false}, atEnd{true}, rollerMode{true};
     std::atomic<bool> muteOn{false}, soloOn{false};
+    std::atomic<bool> gmMap{true};    /* MIDI notes: the General MIDI drum map, or the old one (36-45, Color 48-57) */
+    int noteOf(int inst, bool color) const
+    {
+        const int *plain = gmMap.load() ? df::GM_NOTE : df::INST_NOTE, *col = gmMap.load() ? df::GM_COLOR_NOTE : df::INST_COLOR_NOTE;
+        return color && col[inst] >= 0 ? col[inst] : plain[inst];
+    }
     std::atomic<uint32_t> muteMask{0}, soloMask{0};
     std::atomic<int> stripZone{-1};
     std::atomic<bool> followPage{false};         /* << >> both lit: the step buttons follow the playing page */
@@ -87,6 +94,7 @@ public:
 
     /* what the panel shows */
     std::atomic<int> stepNow{-1}, patternNow{0};
+    std::atomic<long long> stepCount{-1};
     std::atomic<float> meter[df::NINST] = {};
     std::atomic<bool> hostPlaying{false};
 

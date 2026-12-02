@@ -216,7 +216,7 @@ bool Engine::record(int inst, const Hit &h, double ppq, bool quantize)
     return true;
 }
 
-void Engine::renderOne(float &outL, float &outR)
+void Engine::renderOne(float &outL, float &outR, int s)
 {
     float y[NINST];
     /* the circuits' slow drift */
@@ -239,11 +239,15 @@ void Engine::renderOne(float &outL, float &outR)
         float v = y[i];
         v = v + 0.08f * v * std::fabs(v) * (v > 0.0f ? 1.0f : 0.55f) - 0.055f * v * v * v;
         y[i] = v * 0.6f;               /* the mix's headroom: ten drums at once stay in range */
+        float a0 = std::fabs(y[i]);
+        lvl[i] = a0 > lvl[i] ? a0 : lvl[i] * 0.9997f;
+        if (sep[i] != nullptr) {        /* on its own output: dry, at the master level */
+            sep[i][sepAt + s] = y[i] * gainSm;
+            continue;
+        }
         sum += y[i];
         float sv = par[sendParam(i)];
         send += y[i] * sv * sv;
-        float a = std::fabs(y[i]);
-        lvl[i] = a > lvl[i] ? a : lvl[i] * 0.9997f;
     }
     /* the output distortion, tuned for drums: a little bias (even harmonics), the lows kept out of its input a
      * little (the kick stays round), its fizz above 9.5 kHz taken off; it fades in and out when switched */
@@ -371,8 +375,10 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
         posNow = virt(ppq0);
         long long k = (long long)std::floor(posNow / sb + 1e-9);
         stepNow.store(posMod(k, std::max(1, (int)patterns[active].length)));
+        stepCount.store(k);
     } else {
         stepNow.store(-1);
+        stepCount.store(-1);
         /* the roller with the sequencer stopped: on its own clock, at the tempo */
         if (live.roll && t.bpm > 1.0) {
             if (!lastRoll)
@@ -422,7 +428,7 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
             ++e;
         }
         float l, r;
-        renderOne(l, r);
+        renderOne(l, r, s);
         if (clickEnv.v > 1e-5f) {
             clickPh += clickHz / sr;
             clickPh -= std::floor(clickPh);

@@ -49,7 +49,6 @@ M = {   # medium: 960 x 540 units
 }
 def pane(cx, w=240, y=52):        # a column for a split screen (portrait)
     return (min(max(cx - w / 2, 0), PW - w), y, w, 405)
-KIT_PANE = (150, 0, 240, 405)     # the kit's name in a split pane
 
 # ------------------------------------------------------------------------------------------------ the edit
 # (start beat, end beat, shot); a shot: dict(kind=crop|split|full|strobe|title|end, ...)
@@ -94,7 +93,7 @@ for i, k in enumerate(kits):
     b = 32 + 4 * i
     add(b, b + 2, C(T["kit"] if i % 2 == 0 else T["kit_t"], glitch=3, **k))
     add(b + 2, b + 3, C(others[i]))
-    add(b + 3, b + 4, S(KIT_PANE, pane([282, 521, 1062, 761][i % 4]), pane([882, 401, 641, 1002][i % 4])))
+    add(b + 3, b + 4, S(pane([282, 521, 1062, 761][i % 4]), pane([882, 401, 641, 1002][i % 4])) if i % 2 == 0 else C(T["kit_t"], glitch=2))
 # bars 16-17: your own kits
 add(64, 66, C(T["kit"], text="SAVE YOUR OWN", sub="a * shows the kit was changed", tag="SAVE"))
 add(66, 67, C(T["kick"], spot=282))
@@ -296,13 +295,13 @@ def drag_overlay(a, rect, which, t):
     x, y, w, h = rect
     kx, ky = KEYS[which]
     sx, sy = (kx - x) / w * W, (ky - y) / h * H
-    ex, ey = W * 0.80, H * 0.30
+    ex, ey = W * 0.80, H * 0.70
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(lay)
     # the DAW lane: a dark track, the clip landing in it
     k_lane = min(1.0, max(0.0, (t - 6) / 6))
     if k_lane > 0:
-        lx0, ly0, lx1, ly1 = W * 0.60, H * 0.20, W * 0.97, H * 0.40
+        lx0, ly0, lx1, ly1 = W * 0.60, H * 0.66, W * 0.97, H * 0.86
         d.rounded_rectangle((lx0, ly0, lx1, ly1), 14, fill=(18, 20, 24, int(235 * k_lane)), outline=(80, 90, 100, int(255 * k_lane)), width=3)
         d.text((lx0 + 22, ly0 + 14), "AUDIO 1" if which == "WAV" else "MIDI 1", font=font(FONT_MONO, 28), fill=(200, 210, 220, int(255 * k_lane)))
     T0, T1 = 10, 40
@@ -328,7 +327,7 @@ def drag_overlay(a, rect, which, t):
         d.rectangle((cx + 34, cy + 32, cx + 58, cy + 68), fill=col_ + (255,))
         d.text((cx + 72, cy + 30), name, font=fs, fill=(240, 240, 240, 255))
     if t >= T1:         # the clip in the lane
-        lx0, ly0, lx1, ly1 = W * 0.60, H * 0.20, W * 0.97, H * 0.40
+        lx0, ly0, lx1, ly1 = W * 0.60, H * 0.66, W * 0.97, H * 0.86
         cx0, cy0, cx1, cy1 = lx0 + 20, ly0 + 64, lx1 - 20, ly1 - 18
         d.rounded_rectangle((cx0, cy0, cx1, cy1), 8, fill=col_ + (200,))
         d.text((cx0 + 14, cy0 + 6), name, font=font(FONT_SUB, 26), fill=(10, 12, 14, 255))

@@ -51,6 +51,11 @@ public:
     Pattern patterns[NPATTERN];
     /* the step the sequencer is on (for the panel), -1 stopped; what each instrument sounds (0..1) */
     std::atomic<int> stepNow{-1};
+    std::atomic<long long> stepCount{-1};
+    /* the separate outputs: a drum with one goes there (dry: before the distortion, VIBE and its send) and not into the
+       main mix; nullptr: in the mix. sepAt: where process()'s first sample lands in them */
+    float *sep[NINST] = {};
+    int sepAt = 0;   /* the steps since the start: each track (polyrhythm) wraps it at its own length */
     std::atomic<float> meter[NINST] = {};
     int activePattern() const { return active; }
     Live live;
@@ -109,7 +114,7 @@ private:
     uint32_t lastRoll = 0;
     int songPos = 0;
     bool running = false;
-    void renderOne(float &l, float &r);
+    void renderOne(float &l, float &r, int s);
     Reverb reverb;
     MasterFilter filter;
     float vibeMix = 0.0f;
