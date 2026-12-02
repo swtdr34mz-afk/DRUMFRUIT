@@ -310,6 +310,32 @@ int main(int argc, char **argv)
         if (bad)
             return 1;
     }
+    {
+        /* MIDI map and separate outputs: a GM closed hat (42) and a GM kick (36), the kick on its own output */
+        DrumfruitProcessor q;
+        auto lay = q.getBusesLayout();
+        lay.outputBuses.getReference(1) = juce::AudioChannelSet::stereo();
+        bool okLay = q.setBusesLayout(lay);
+        q.prepareToPlay(48000.0, 512);
+        int ch = q.getTotalNumOutputChannels();
+        juce::AudioBuffer<float> b(ch, 512);
+        juce::MidiBuffer m;
+        m.addEvent(juce::MidiMessage::noteOn(10, 36, (juce::uint8)110), 0);
+        m.addEvent(juce::MidiMessage::noteOn(10, 42, (juce::uint8)110), 0);
+        double mainPk = 0, kickPk = 0;
+        for (int k = 0; k < 8; ++k) {
+            b.clear();
+            q.processBlock(b, m);
+            m.clear();
+            mainPk = std::max(mainPk, (double)q.getBusBuffer(b, false, 0).getMagnitude(0, 512));
+            kickPk = std::max(kickPk, (double)q.getBusBuffer(b, false, 1).getMagnitude(0, 512));
+        }
+        bool hatMeter = q.meter[df::I_CH].load() > 0.001f;
+        /* the main mix has the hat, the kick's output the kick (its low thump, louder than the hat) */
+        std::printf("outputs test: layout %d, %d channels, main %.3f, kick out %.3f, hat heard %d\n", okLay, ch, mainPk, kickPk, hatMeter);
+        if (!okLay || ch != 4 || kickPk < 0.05 || !hatMeter || mainPk <= 0.0)
+            return 1;
+    }
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
     f.deleteFile();
     juce::FileOutputStream os(f);

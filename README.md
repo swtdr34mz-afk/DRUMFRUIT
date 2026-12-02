@@ -43,8 +43,15 @@ is), CC 121 sets it back.
 
 ## MIDI
 
-The Impact's own drum map: Kick 36, Snare 1 37, Snare 2 38, Tom Hi 39, Tom Low 40, Cymbal 41, Cowbell 42, Closed Hat 43,
-Open Hat 44, FM Drum 45. The same instrument with Color: 12 higher (48 ... 57; the cowbell has none). Velocity 100 and
+**MIDI: GM** (the key in the kit bar, the default): the General MIDI drum map, what pad controllers and drum racks send -
+Kick 36 (35), Snare 1 38 (40), Snare 2 39, Tom Hi 50 (47, 48), Tom Low 45 (41, 43), Cymbal 49 (51, 52, 55, 57, 59),
+Cowbell 56, Closed Hat 42 (44), Open Hat 46, FM Drum 37. Color: from 60 up (Kick 60 ... FM Drum 69; the cowbell has none).
+**MIDI: CLASSIC** (projects from before 1.7): the Impact's own map - Kick 36, Snare 1 37, Snare 2 38, Tom Hi 39, Tom Low
+40, Cymbal 41, Cowbell 42, Closed Hat 43, Open Hat 44, FM Drum 45; Color 12 higher (48 ... 57).
+
+**Outputs:** besides the main output every drum has its own stereo output (off until you switch it on in the DAW - in
+Ableton: the track's "Audio From" set to DRUMFRUIT INSECT and the drum). A drum on its own output goes there dry, at the
+master level, and leaves the main mix (and the distortion and VIBE). Velocity 100 and
 up plays the accent. The pads send their notes out (velocity 127 accented, 96 not), so a DAW can record them.
 
 ## The sequencer

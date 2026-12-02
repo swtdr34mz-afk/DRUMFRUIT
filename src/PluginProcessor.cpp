@@ -95,7 +95,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DrumfruitProcessor::createLa
 }
 
 DrumfruitProcessor::DrumfruitProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor(buses()),
       apvts(*this, nullptr, "DRUMFRUIT", createLayout())
 {
     for (int p = 0; p < NPARAM; ++p)
@@ -296,10 +296,26 @@ uint32_t DrumfruitProcessor::silenced() const
     return m;
 }
 
+/* the main output and, switched off until the host turns them on, a stereo output for each drum */
+juce::AudioProcessor::BusesProperties DrumfruitProcessor::buses()
+{
+    auto b = BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true);
+    for (int i = 0; i < NINST; ++i)
+        b = b.withOutput(INST_NAME[i], juce::AudioChannelSet::stereo(), false);
+    return b;
+}
+
 bool DrumfruitProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
 {
     auto o = layouts.getMainOutputChannelSet();
-    return o == juce::AudioChannelSet::stereo() || o == juce::AudioChannelSet::mono();
+    if (o != juce::AudioChannelSet::stereo() && o != juce::AudioChannelSet::mono())
+        return false;
+    for (int b = 1; b < layouts.outputBuses.size(); ++b) {
+        auto s = layouts.getChannelSet(false, b);
+        if (!s.isDisabled() && s != juce::AudioChannelSet::stereo() && s != juce::AudioChannelSet::mono())
+            return false;
+    }
+    return true;
 }
 
 void DrumfruitProcessor::prepareToPlay(double sampleRate, int)
@@ -368,7 +384,7 @@ bool DrumfruitProcessor::dragTake(swtd::drag::Take &t)
             continue;
         swtd::drag::Note n;
         n.beat = (double)(h.at - len) * spb;
-        n.note = h.h.color && INST_COLOR_NOTE[h.inst] >= 0 ? INST_COLOR_NOTE[h.inst] : INST_NOTE[h.inst];
+        n.note = noteOf(h.inst, h.h.color);
         n.vel = h.h.accent ? 127 : juce::jlimit(1, 126, (int)std::lround(h.h.vel * 100.0f));
         n.len = 0.0625;
         t.notes.push_back(n);
@@ -396,18 +412,17 @@ void DrumfruitProcessor::handleMidi(const juce::MidiMessage &m)
             engine.setCc74(64);
         return;
     }
+    bool col = false;
+    const int i = instOfNote(m.getNoteNumber(), gmMap.load(), col);
     if (m.isNoteOff()) {
-        for (int i = 0; i < NINST; ++i)
-            if (m.getNoteNumber() == INST_NOTE[i] || m.getNoteNumber() == INST_COLOR_NOTE[i])
-                heldNotes &= ~(1u << i);
+        if (i >= 0)
+            heldNotes &= ~(1u << i);
         return;
     }
     if (!m.isNoteOn())
         return;
-    int note = m.getNoteNumber();
-    for (int i = 0; i < NINST; ++i) {
-        bool plain = note == INST_NOTE[i], col = note == INST_COLOR_NOTE[i];
-        if (plain || col) {
+    {
+        if (i >= 0) {
             Hit h;
             int v = m.getVelocity();
             h.vel = (float)v / 127.0f;
@@ -485,13 +500,27 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
                 lv.song[i] = song[i];
         }
     }
-    float *L = buffer.getWritePointer(0);
-    float *R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
+    auto mainOut = getBusBuffer(buffer, false, 0);
+    float *L = mainOut.getWritePointer(0);
+    float *R = mainOut.getNumChannels() > 1 ? mainOut.getWritePointer(1) : nullptr;
+    /* the drums with their own output switched on in the host go there */
+    for (int i = 0; i < NINST; ++i) {
+        engine.sep[i] = nullptr;
+        if (i + 1 < getBusCount(false) && getBus(false, i + 1)->isEnabled()) {
+            auto o = getBusBuffer(buffer, false, i + 1);
+            if (o.getNumChannels() > 0) {
+                o.clear();
+                engine.sep[i] = o.getWritePointer(0);
+            }
+        }
+    }
+    engine.sepAt = 0;
     const double spb = t.bpm / 60.0 / getSampleRate();
     const juce::SpinLock::ScopedTryLockType lock(patLock);
     if (!lock.isLocked()) {
         /* the panel is writing a pattern this instant: this block plays nothing new from the sequencer */
         Transport idle;
+        engine.sepAt = 0;
         engine.process(L, R, n, idle);
     } else {
         /* the pads (and their recording) under the lock: the panel may be copying the pattern */
@@ -506,7 +535,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
                 hit.color = h.color;
                 engine.play(h.inst, hit);
                 /* the pad's note out to the DAW: the drum map's note (its Color note), accented: velocity 127 */
-                int note = hit.color && INST_COLOR_NOTE[h.inst] >= 0 ? INST_COLOR_NOTE[h.inst] : INST_NOTE[h.inst];
+                int note = noteOf(h.inst, hit.color);
                 midiOut.addEvent(juce::MidiMessage::noteOn(10, note, (juce::uint8)(hit.accent ? 127 : 96)), 0);
                 if (nOffs < (int)offs.size())
                     offs[(size_t)nOffs++] = {note, (int)(getSampleRate() * 0.06)};
@@ -525,6 +554,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
             if (pos > at) {
                 Transport seg = t;
                 seg.ppq = t.ppq + at * spb;
+                engine.sepAt = at;
                 engine.process(L + at, R ? R + at : nullptr, pos - at, seg);
                 at = pos;
             }
@@ -534,13 +564,19 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
         if (at < n) {
             Transport seg = t;
             seg.ppq = t.ppq + at * spb;
+            engine.sepAt = at;
             engine.process(L + at, R ? R + at : nullptr, n - at, seg);
         }
     }
     if (t.playing && !hostPlay)
         internalPpq += n * spb;
-    for (int c = 2; c < buffer.getNumChannels(); ++c)
-        buffer.clear(c, 0, n);
+    /* a drum's own output: its sound on both sides */
+    for (int i = 0; i < NINST; ++i)
+        if (engine.sep[i] != nullptr) {
+            auto o = getBusBuffer(buffer, false, i + 1);
+            for (int c = 1; c < o.getNumChannels(); ++c)
+                o.copyFrom(c, 0, o, 0, 0, n);
+        }
     /* the notes out: the pads' (their note offs when due); what came in is not sent back */
     for (int i = 0; i < nOffs;) {
         if (offs[(size_t)i].left < n) {
@@ -552,6 +588,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     midi.swapWith(midiOut);
     midiOut.clear();
     stepNow.store(engine.stepNow.load());
+    stepCount.store(engine.stepCount.load());
     patternNow.store(engine.activePattern());
     for (int i = 0; i < NINST; ++i)
         meter[i].store(engine.meter[i].load());
@@ -574,6 +611,7 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
         sg.add(juce::String(i));
     xml->setAttribute("song", sg.joinIntoString(","));
     xml->setAttribute("kit", currentKit.load());
+    xml->setAttribute("midiMap", gmMap.load() ? "GM" : "CLASSIC");
     xml->setAttribute("kitName", getProgramName(currentKit.load()));
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
@@ -622,6 +660,9 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
     /* the kit the project had (by its name: the user's kits may have changed since); its knobs come with the state */
     int kit = xml->getIntAttribute("kit", 0);
     const auto kitName = xml->getStringAttribute("kitName");
+    /* projects from before the General MIDI map keep the old notes */
+    gmMap = xml->getStringAttribute("midiMap", "CLASSIC") == "GM";
+    xml->removeAttribute("midiMap");
     xml->removeAttribute("kit");
     xml->removeAttribute("kitName");
     apvts.replaceState(juce::ValueTree::fromXml(*xml));

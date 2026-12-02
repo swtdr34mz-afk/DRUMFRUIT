@@ -15,7 +15,7 @@ const juce::Colour ORANGE_LED(0xffff8a1f);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 420}, {542, 92}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 420}, {542, 92}, {1040, 168}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -23,7 +23,8 @@ void Bar::timerCallback()
 {
     int n = proc.getCurrentProgram();
     auto t = juce::String(n + 1).paddedLeft('0', 2) + "  " + proc.getProgramName(n) + (proc.kitEdited() ? "  *" : "");
-    if (t != shown) {
+    if (t != shown || gmShown != proc.gmMap.load()) {
+        gmShown = proc.gmMap.load();
         shown = t;
         repaint();
     }
@@ -75,7 +76,10 @@ void Bar::paint(juce::Graphics &g)
         g.drawRoundedRectangle(r, 5.0f, 1.2f);
         g.setColour(juce::Colour(0xffe6e3dc));
         g.setFont(font(16.0f, true));
-        juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6") : "SAVE";
+        juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
+                       : b == B_SAVE ? "SAVE" : (gmShown ? "MIDI: GM" : "MIDI: CLASSIC");
+        if (b == B_MIDI)
+            g.setFont(font(14.0f, true));
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
     g.setColour(ORANGE_LED);
@@ -83,7 +87,7 @@ void Bar::paint(juce::Graphics &g)
     g.drawText("KIT", juce::Rectangle<float>(650, 0, 40, (float)H), juce::Justification::centredLeft);
     g.setColour(juce::Colour(0xff9a978f));
     g.setFont(font(12.5f, false));
-    g.drawFittedText("the sound of all ten drums - the patterns keep playing", juce::Rectangle<float>(684, 0, 420, (float)H).toNearestInt(),
+    g.drawFittedText("the sound of all ten drums - the patterns keep playing", juce::Rectangle<float>(684, 0, 340, (float)H).toNearestInt(),
                      juce::Justification::centredLeft, 1, 0.8f);
 }
 
@@ -151,6 +155,7 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_NEXT: proc.setCurrentProgram((proc.getCurrentProgram() + 1) % n); break;
     case B_KIT: kitMenu(); break;
     case B_SAVE: saveDialog(); break;
+    case B_MIDI: proc.gmMap = !proc.gmMap.load(); timerCallback(); break;   /* the notes: General MIDI or the old map */
     default: break;
     }
     timerCallback();
