@@ -4,6 +4,9 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 1.6.1
+- Fix: the window opens at the size you left it at again. The screen check from the last update shrank it too eagerly; now it only steps in when the window really would not fit on your screen. (Thanks Mywpmusic for the report!)
+
 ## 1.6.0
 Kits: a new bar over the panel holds the sound of all ten drums - their knobs, Color, accent, the distortion and VIBE with its filter, reverb and sends. Switch kits while the beat plays: tempo, patterns, song and master level stay
 12 factory kits: INSECT CLASSIC, DUSTY BOOM BAP, TECHNO BEETLE, ACID ANT, INDUSTRIAL MOTH, TRAP CRICKET, DUB WASP, LOFI LARVA, GABBER FLY, HOUSE MANTIS, METAL SWARM, TOM SWARM - levelled so that switching does not jump in volume
