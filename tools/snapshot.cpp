@@ -313,6 +313,7 @@ int main(int argc, char **argv)
     {
         /* MIDI map and separate outputs: a GM closed hat (42) and a GM kick (36), the kick on its own output */
         DrumfruitProcessor q;
+        q.splitOuts = true;
         auto lay = q.getBusesLayout();
         lay.outputBuses.getReference(1) = juce::AudioChannelSet::stereo();
         bool okLay = q.setBusesLayout(lay);
@@ -334,6 +335,27 @@ int main(int argc, char **argv)
         /* the main mix has the hat, the kick's output the kick (its low thump, louder than the hat) */
         std::printf("outputs test: layout %d, %d channels, main %.3f, kick out %.3f, hat heard %d\n", okLay, ch, mainPk, kickPk, hatMeter);
         if (!okLay || ch != 4 || kickPk < 0.05 || !hatMeter || mainPk <= 0.0)
+            return 1;
+        /* OUTS: MIX (the default): with the kick's output switched on by the host, the kick stays in the main mix */
+        DrumfruitProcessor w;
+        auto lw = w.getBusesLayout();
+        for (int k = 1; k < lw.outputBuses.size(); ++k)
+            lw.outputBuses.getReference(k) = juce::AudioChannelSet::mono();
+        lw.outputBuses.getReference(0) = juce::AudioChannelSet::mono();
+        bool okW = w.setBusesLayout(lw);
+        w.prepareToPlay(48000.0, 512);
+        juce::AudioBuffer<float> bw(w.getTotalNumOutputChannels(), 512);
+        juce::MidiBuffer mw;
+        mw.addEvent(juce::MidiMessage::noteOn(10, 36, (juce::uint8)110), 0);
+        double mainW = 0;
+        for (int k = 0; k < 8; ++k) {
+            bw.clear();
+            w.processBlock(bw, mw);
+            mw.clear();
+            mainW = std::max(mainW, (double)w.getBusBuffer(bw, false, 0).getMagnitude(0, 512));
+        }
+        std::printf("outputs mix test: all mono %d, kick in main %.3f\n", okW, mainW);
+        if (!okW || mainW < 0.05)
             return 1;
     }
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);

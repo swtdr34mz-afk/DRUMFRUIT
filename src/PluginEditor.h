@@ -25,10 +25,10 @@ public:
     void mouseMove(const juce::MouseEvent &) override { repaint(); }
     void mouseExit(const juce::MouseEvent &) override { repaint(); }
     void refresh() { timerCallback(); }   /* the shown kit, now (for the film, which has no message loop) */
-    bool gmShown = true;                  /* the MIDI map shown on its key */
+    bool gmShown = true, splitShown = false;                  /* the MIDI map shown on its key */
 
 private:
-    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_MIDI, NB };
+    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_OUTS, B_MIDI, NB };
     juce::Rectangle<float> box(int b) const;
     void timerCallback() override;
     void kitMenu();

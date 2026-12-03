@@ -55,7 +55,8 @@ public:
     /* the separate outputs: a drum with one goes there (dry: before the distortion, VIBE and its send) and not into the
        main mix; nullptr: in the mix. sepAt: where process()'s first sample lands in them */
     float *sep[NINST] = {};
-    int sepAt = 0;   /* the steps since the start: each track (polyrhythm) wraps it at its own length */
+    int sepAt = 0;
+    bool sepOnly = false;   /* a drum on its own output leaves the main mix (OUTS: SPLIT); off: it stays in it too */   /* the steps since the start: each track (polyrhythm) wraps it at its own length */
     std::atomic<float> meter[NINST] = {};
     int activePattern() const { return active; }
     Live live;

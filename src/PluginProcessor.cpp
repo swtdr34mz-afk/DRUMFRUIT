@@ -515,6 +515,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
         }
     }
     engine.sepAt = 0;
+    engine.sepOnly = splitOuts.load();
     const double spb = t.bpm / 60.0 / getSampleRate();
     const juce::SpinLock::ScopedTryLockType lock(patLock);
     if (!lock.isLocked()) {
@@ -612,6 +613,7 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("song", sg.joinIntoString(","));
     xml->setAttribute("kit", currentKit.load());
     xml->setAttribute("midiMap", gmMap.load() ? "GM" : "CLASSIC");
+    xml->setAttribute("outs", splitOuts.load() ? "SPLIT" : "MIX");
     xml->setAttribute("kitName", getProgramName(currentKit.load()));
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
@@ -663,6 +665,8 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
     /* projects from before the General MIDI map keep the old notes */
     gmMap = xml->getStringAttribute("midiMap", "CLASSIC") == "GM";
     xml->removeAttribute("midiMap");
+    splitOuts = xml->getStringAttribute("outs", "MIX") == "SPLIT";
+    xml->removeAttribute("outs");
     xml->removeAttribute("kit");
     xml->removeAttribute("kitName");
     apvts.replaceState(juce::ValueTree::fromXml(*xml));

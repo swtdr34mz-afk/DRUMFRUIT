@@ -243,7 +243,8 @@ void Engine::renderOne(float &outL, float &outR, int s)
         lvl[i] = a0 > lvl[i] ? a0 : lvl[i] * 0.9997f;
         if (sep[i] != nullptr) {        /* on its own output: dry, at the master level */
             sep[i][sepAt + s] = y[i] * gainSm;
-            continue;
+            if (sepOnly)                /* OUTS: SPLIT - there only; MIX: in the main mix as well */
+                continue;
         }
         sum += y[i];
         float sv = par[sendParam(i)];
