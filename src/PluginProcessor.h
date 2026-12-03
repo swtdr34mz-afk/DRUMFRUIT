@@ -70,7 +70,10 @@ public:
     /* the sequencer's live controls from the panel (the engine's Live, set each block) */
     std::atomic<bool> recording{false}, unquantized{false}, atEnd{true}, rollerMode{true};
     std::atomic<bool> muteOn{false}, soloOn{false};
-    std::atomic<bool> gmMap{true};    /* MIDI notes: the General MIDI drum map, or the old one (36-45, Color 48-57) */
+    std::atomic<bool> gmMap{true};
+    /* OUTS: MIX (every drum in the main mix, its own output a copy - hosts that switch the outputs on by themselves
+       stay audible) or SPLIT (a drum on its own output leaves the main mix) */
+    std::atomic<bool> splitOuts{false};    /* MIDI notes: the General MIDI drum map, or the old one (36-45, Color 48-57) */
     int noteOf(int inst, bool color) const
     {
         const int *plain = gmMap.load() ? df::GM_NOTE : df::INST_NOTE, *col = gmMap.load() ? df::GM_COLOR_NOTE : df::INST_COLOR_NOTE;
