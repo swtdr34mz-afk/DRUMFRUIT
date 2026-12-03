@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.7.2
 - Fix: no more volume jump in Logic's multi-output mode. With OUTS: MIX the drums' own outputs now stay silent instead of carrying a copy, which Logic added on top of the main mix. For separate drums, expand the channel and set OUTS to SPLIT. (Thanks plugh for spotting it!)
 
 ## 1.7.1
