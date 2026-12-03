@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: no more volume jump in Logic's multi-output mode. With OUTS: MIX the drums' own outputs now stay silent instead of carrying a copy, which Logic added on top of the main mix. For separate drums, expand the channel and set OUTS to SPLIT. (Thanks plugh for spotting it!)
 
 ## 1.7.1
 - Fix: no more silence when a DAW switches the drums' own outputs on by itself (mono, stereo and partly expanded multi-output modes). Every drum now stays in the main mix too; the new OUTS key in the kit bar switches to SPLIT, where a drum on its own output leaves the main mix. (Thanks plugh for the detailed report!)

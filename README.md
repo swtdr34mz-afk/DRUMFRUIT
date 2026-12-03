@@ -50,9 +50,9 @@ Cowbell 56, Closed Hat 42 (44), Open Hat 46, FM Drum 37. Color: from 60 up (Kick
 40, Cymbal 41, Cowbell 42, Closed Hat 43, Open Hat 44, FM Drum 45; Color 12 higher (48 ... 57).
 
 **Outputs:** besides the main output every drum has its own stereo output (off until you switch it on in the DAW - in
-Ableton: the track's "Audio From" set to DRUMFRUIT INSECT and the drum). A drum on its own output gets a dry copy there, at
-the master level. **OUTS: MIX** (default): it stays in the main mix too. **OUTS: SPLIT**: it leaves the main mix (and
-the distortion and VIBE). Velocity 100 and
+Ableton: the track's "Audio From" set to DRUMFRUIT INSECT and the drum). **OUTS: MIX** (default): every drum plays in the main mix, the own outputs stay silent.
+**OUTS: SPLIT**: a drum whose output is on goes there dry, at the master level, and leaves the main mix (and the
+distortion and VIBE). In Logic: expand the multi-output channel, then set SPLIT. Velocity 100 and
 up plays the accent. The pads send their notes out (velocity 127 accented, 96 not), so a DAW can record them.
 
 ## The sequencer

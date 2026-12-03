@@ -347,15 +347,16 @@ int main(int argc, char **argv)
         juce::AudioBuffer<float> bw(w.getTotalNumOutputChannels(), 512);
         juce::MidiBuffer mw;
         mw.addEvent(juce::MidiMessage::noteOn(10, 36, (juce::uint8)110), 0);
-        double mainW = 0;
+        double mainW = 0, auxW = 0;   /* (and its own output silent: no double kick where a host sums them) */
         for (int k = 0; k < 8; ++k) {
             bw.clear();
             w.processBlock(bw, mw);
             mw.clear();
             mainW = std::max(mainW, (double)w.getBusBuffer(bw, false, 0).getMagnitude(0, 512));
+            auxW = std::max(auxW, (double)w.getBusBuffer(bw, false, 1).getMagnitude(0, 512));
         }
-        std::printf("outputs mix test: all mono %d, kick in main %.3f\n", okW, mainW);
-        if (!okW || mainW < 0.05)
+        std::printf("outputs mix test: all mono %d, kick in main %.3f, own output %.3f\n", okW, mainW, auxW);
+        if (!okW || mainW < 0.05 || auxW > 0.0)
             return 1;
     }
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);

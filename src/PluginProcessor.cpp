@@ -506,7 +506,9 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     /* the drums with their own output switched on in the host go there */
     for (int i = 0; i < NINST; ++i) {
         engine.sep[i] = nullptr;
-        if (i + 1 < getBusCount(false) && getBus(false, i + 1)->isEnabled()) {
+        /* OUTS: MIX - every drum in the main mix and the own outputs silent (a host that sums them, like Logic's
+           collapsed multi-output channel, would play them twice); SPLIT - a drum on its own output only */
+        if (splitOuts.load() && i + 1 < getBusCount(false) && getBus(false, i + 1)->isEnabled()) {
             auto o = getBusBuffer(buffer, false, i + 1);
             if (o.getNumChannels() > 0) {
                 o.clear();
