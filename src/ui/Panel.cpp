@@ -1286,9 +1286,9 @@ void Panel::poll()
             m = juce::jmax(m, proc.meter[padInst[i][1]].load());
         float gl = juce::jlimit(0.0f, 1.0f, m * 5.0f);
         if (proc.muteOn.load() || proc.soloOn.load()) {
-            /* MUTE / SOLO lit: the pads of the group glow */
+            /* MUTE / SOLO lit: the pads of the group glow - a shared pad (Tom Hi/Lo, Cym/Cow) shows the drum its TYPE picks */
             uint32_t mask = proc.soloOn.load() ? proc.soloMask.load() : proc.muteMask.load();
-            bool in = ((mask >> padInst[i][0]) & 1u) || (padInst[i][1] >= 0 && ((mask >> padInst[i][1]) & 1u));
+            bool in = ((mask >> padInstrument(i)) & 1u) != 0;
             gl = in ? 1.0f : 0.0f;
         }
         pads[(size_t)i]->setGlow(gl);
