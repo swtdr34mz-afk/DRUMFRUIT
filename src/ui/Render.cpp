@@ -697,11 +697,16 @@ juce::Image renderKnob(float d, KnobStyle style, uint32_t seed, float sc, float 
                                 /* the pointer: engraved from near the centre to the chamfer, filled with orange paint
                                  * (its groove's lower wall in shadow, the paint rubbed thin on a worn knob) */
                                 float along = -qy, across = qx;
-                                const float hw = 0.028f, a0 = 0.30f, a1 = edgeR - chW - 0.02f;
+                                const float hw = 0.046f, a0 = 0.16f, a1 = edgeR - chW + 0.01f;   /* (wide and long: readable at a glance) */
                                 /* (a slot with rounded ends: the distance to its centre line) */
                                 float ca2 = juce::jlimit(a0, a1, along), dd = std::sqrt(across * across + (along - ca2) * (along - ca2));
-                                if (dd < hw + 0.02f) {
+                                if (dd < hw + 0.035f) {
                                     float e = 1.0f - smooth(hw - 0.006f, hw + 0.006f, dd);
+                                    /* a dark engraved border round the paint, so the line stands out on the bright metal */
+                                    float border = smooth(hw + 0.032f, hw + 0.012f, dd) * (1.0f - e);
+                                    r -= border * 0.38f;
+                                    g -= border * 0.38f;
+                                    b -= border * 0.36f;
                                     /* the slot's walls: the one facing the light lit, the other in shadow, a thin dark
                                      * line where paint meets metal */
                                     float side = across * std::cos(la) + (along - ca2) * std::sin(la);
@@ -709,13 +714,13 @@ juce::Image renderKnob(float d, KnobStyle style, uint32_t seed, float sc, float 
                                     r -= rim * (side < 0.0f ? 0.25f : -0.12f);
                                     g -= rim * (side < 0.0f ? 0.25f : -0.12f);
                                     b -= rim * (side < 0.0f ? 0.25f : -0.12f);
-                                    float paint = 1.0f - wear * 0.45f * smooth(0.5f, 0.75f, fbm(along * 14.0f, across * 30.0f, ws + 13u, 3));
+                                    float paint = 1.0f - wear * 0.18f * smooth(0.5f, 0.75f, fbm(along * 14.0f, across * 30.0f, ws + 13u, 3));
                                     /* the paint: lacquer orange, a soft gloss along it, sunk a little (its lit edge) */
                                     float gl = 0.05f * std::pow(juce::jmax(0.0f, 1.0f - std::fabs(across) / hw), 2.0f);
                                     float inner = smooth(0.0f, hw, dd) * (side < 0.0f ? -0.10f : 0.05f);
-                                    float pr = (0.90f * paint + 0.42f * (1.0f - paint)) + gl + inner;
-                                    float pg = (0.40f * paint + 0.42f * (1.0f - paint)) + gl * 0.7f + inner;
-                                    float pb = (0.10f * paint + 0.43f * (1.0f - paint)) + gl * 0.4f + inner;
+                                    float pr = (1.00f * paint + 0.42f * (1.0f - paint)) + gl + inner;
+                                    float pg = (0.60f * paint + 0.42f * (1.0f - paint)) + gl * 0.7f + inner;
+                                    float pb = (0.16f * paint + 0.43f * (1.0f - paint)) + gl * 0.4f + inner;
                                     r = r + (pr - r) * e;
                                     g = g + (pg - g) * e;
                                     b = b + (pb - b) * e;
