@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.7.4
 - Better: the instrument knobs (Kick to FM Drum) have a much clearer value line - wider, brighter and with a dark edge, readable at a glance. (Thanks plugh for the idea!)
 
 ## 1.7.3
