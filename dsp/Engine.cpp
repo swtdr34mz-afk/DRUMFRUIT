@@ -57,6 +57,8 @@ void Engine::reset()
     distPre.setLp(60.0f, sr);
     distLp.reset();
     distPre.reset();
+    distG = 0.0f;
+    distK = 1.0f - std::exp(-1.0f / (0.015f * sr));
     dc.set(sr);
     dc.reset();
     busLp.setLp(16500.0f, sr);
@@ -252,7 +254,9 @@ void Engine::renderOne(float &outL, float &outR, int s)
     }
     /* the output distortion, tuned for drums: a little bias (even harmonics), the lows kept out of its input a
      * little (the kick stays round), its fizz above 9.5 kHz taken off; it fades in and out when switched */
-    float g = expMap(par[P_DIST], 2.2f, 60.0f);
+    float gWant = expMap(par[P_DIST], 2.2f, 60.0f);
+    distG = distG <= 0.0f ? gWant : distG + (gWant - distG) * distK;   /* (the drive glides, 15 ms: a turn is no click) */
+    float g = distG;
     float lowCut = distPre.lp(sum);
     float x = (sum - 0.35f * lowCut) * g + 0.12f;
     float d = (dist.tick(x) - 0.119427f);

@@ -90,6 +90,7 @@ private:
     OnePole distLp, distPre;
     DcBlock dc;
     float gainSm = 0.0f, distMix = 0.0f;
+    float distG = 0.0f, distK = 0.002f;     /* DIST's drive, gliding (15 ms) */
     /* the metronome: a short click on each quarter, higher on the bar's first */
     float clickPh = 0.0f, clickHz = 1600.0f;
     Env clickEnv;

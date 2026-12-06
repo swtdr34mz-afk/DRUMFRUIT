@@ -105,23 +105,26 @@ struct Env {
     bool done() const { return v < 1e-5f; }
 };
 
-/* tanh soft clipping, first order anti-derivative anti-aliasing (the antiderivative of tanh: log cosh) */
+/* tanh soft clipping, first order anti-derivative anti-aliasing (the antiderivative of tanh: log cosh). In double:
+ * at a high drive (x in the tens) log cosh is large and its difference over a tiny step lost all its digits in float -
+ * the output crackled */
 struct AdaaTanh {
-    float x1 = 0, F1 = 0;
-    static float lcosh(float x)
+    double x1 = 0, F1 = 0;
+    static double lcosh(double x)
     {
-        float a = std::fabs(x);
-        return a > 12.0f ? a - 0.693147f : std::log(std::cosh(x));
+        double a = std::fabs(x);
+        return a > 12.0 ? a - 0.6931471805599453 + std::log1p(std::exp(-2.0 * a)) : std::log(std::cosh(x));
     }
     void reset() { x1 = 0, F1 = 0; }
-    float tick(float x)
+    float tick(float xf)
     {
-        float F = lcosh(x);
-        float d = x - x1;
-        float y = std::fabs(d) < 1e-4f ? std::tanh(0.5f * (x + x1)) : (F - F1) / d;
+        double x = xf;
+        double F = lcosh(x);
+        double d = x - x1;
+        double y = std::fabs(d) < 1e-6 ? std::tanh(0.5 * (x + x1)) : (F - F1) / d;
         x1 = x;
         F1 = F;
-        return y;
+        return (float)y;
     }
 };
 
