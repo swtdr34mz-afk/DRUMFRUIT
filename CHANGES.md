@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.7.7
 - Fix: turning up the output DISTORTION no longer clicks: its drive glides over 15 ms, and the soft clipper computes in double precision (at a high drive it could crackle).
 - Fix: in FREE mode the sequencer runs at the tempo the panel shows, not the DAW's (Logic and other hosts). (Thanks plugh!)
 - Tests: a click test for the output distortion and the master. <!-- no-announce -->
