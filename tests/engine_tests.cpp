@@ -4,6 +4,7 @@
  * - it sounds, it stays in range, it ends; the kick and the toms in tune; the sequencer - its hits on time, the swing,
  * the polyrhythm, the pattern change at the pattern's end, a host loop jumping back - and the same sound at any
  * buffer size. */
+#include <algorithm>
 #include "Engine.h"
 #include "Presets.h"
 #include <cstdio>
@@ -355,6 +356,50 @@ int main()
         CHECK(rk.size() > 8 && rk.size() < 30, "track random: %zu kicks of 32", rk.size());
     }
 
+    /* clicks: the output distortion and the master moved while a kick and a low tom ring (DIST up and down, DIST on
+       and off, MASTER). Measured as the hiss of the change (the 2nd difference's energy in 0.7 ms windows) in its
+       first 15 ms against the sound's usual (the brighter of before and after, or a quarter of its loudest burst
+       before or after) - a click stands out */
+    {
+        struct Ev { const char *what; int p; float from, to; bool on; };
+        const Ev evs[] = {{"DIST up", P_DIST, 0.1f, 1.0f, true}, {"DIST down", P_DIST, 1.0f, 0.1f, true},
+                          {"DIST ON", P_DIST_ON, 0.0f, 1.0f, false}, {"DIST OFF", P_DIST_ON, 1.0f, 0.0f, true},
+                          {"MASTER", P_MASTER, 0.9f, 0.3f, false}};
+        float worst = 0.0f;
+        const char *worstWhat = "";
+        for (const auto &ev : evs) {
+            Engine &en = *e;
+            en.prepare(48000.0f);
+            for (int p = 0; p < NPARAM; ++p) en.setParam(p, PARAMS[p].def);
+            en.setParam(P_DIST_ON, ev.on ? 1.0f : 0.0f);
+            en.setParam(ev.p, ev.from);
+            std::vector<float> x(48000);
+            Transport t;
+            en.play(I_KICK, Hit());
+            en.play(I_TOML, Hit());
+            int at = 0;
+            for (; at < 4800; at += 64) en.process(x.data() + at, nullptr, 64, t);
+            en.setParam(ev.p, ev.to);
+            for (; at < 9600; at += 64) en.process(x.data() + at, nullptr, 64, t);
+            const int W = 32;
+            auto hf = [&](int w) { double s = 0; for (int i = w * W + 2; i < (w + 1) * W; i++) { float a = x[i] - 2 * x[i - 1] + x[i - 2]; s += a * a; } return s; };
+            std::vector<double> before, later;
+            for (int w = 2400 / W; w < 4800 / W; w++) before.push_back(hf(w));
+            double bmax = *std::max_element(before.begin(), before.end());
+            for (int w = (4800 + 1440) / W; w < 9600 / W; w++) later.push_back(hf(w));
+            double lmax = *std::max_element(later.begin(), later.end());
+            std::nth_element(before.begin(), before.begin() + before.size() / 2, before.end());
+            std::nth_element(later.begin(), later.begin() + later.size() / 2, later.end());
+            double burst = 0;
+            for (int w = 4800 / W; w < (4800 + 720) / W; w++) burst = std::max(burst, hf(w));
+            double usual = std::max({later[later.size() / 2], before[before.size() / 2], bmax / 4, lmax / 4}) + 1e-12;   /* (full DIST makes the kick almost square: its edges are its sound) */
+            float ratio = (float)(burst / usual);
+            std::printf("  click %-10s %.1f x\n", ev.what, ratio);
+            if (ratio > worst) { worst = ratio; worstWhat = ev.what; }
+        }
+        std::printf("  clicks: worst %s %.1f x the sound's usual hiss\n", worstWhat, worst);
+        CHECK(worst < 8.0f, "a click: %s, %.1f x the sound's usual hiss", worstWhat, worst);
+    }
     if (fails) { std::printf("%d failed\n", fails); return 1; }
     std::printf("all engine tests passed\n");
     return 0;

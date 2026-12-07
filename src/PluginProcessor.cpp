@@ -452,8 +452,8 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition()) {
             if (auto b = pos->getBpm())
-                if (wrapperType != wrapperType_Standalone)
-                    bpm = *b;
+                if (wrapperType != wrapperType_Standalone && seqMode() == SM_DAW)
+                    bpm = *b;                   /* (FREE and PADS: the panel's own tempo, as shown) */
             hostPlay = pos->getIsPlaying();
             if (auto q = pos->getPpqPosition())
                 hostPpq = *q;
