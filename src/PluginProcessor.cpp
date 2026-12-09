@@ -318,8 +318,9 @@ bool DrumfruitProcessor::isBusesLayoutSupported(const BusesLayout &layouts) cons
     return true;
 }
 
-void DrumfruitProcessor::prepareToPlay(double sampleRate, int)
+void DrumfruitProcessor::prepareToPlay(double sampleRate, int maxBlock)
 {
+    outScratch.assign((size_t)(df::NINST * juce::jmax(1, maxBlock)), 0.0f);
     const juce::SpinLock::ScopedLockType l(patLock);
     engine.prepare((float)sampleRate);          /* (the patterns stay) */
     internalPpq = 0.0;
@@ -503,17 +504,18 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     auto mainOut = getBusBuffer(buffer, false, 0);
     float *L = mainOut.getWritePointer(0);
     float *R = mainOut.getNumChannels() > 1 ? mainOut.getWritePointer(1) : nullptr;
-    /* the drums with their own output switched on in the host go there */
+    /* the drums with their own output switched on in the host: written into our own memory first and copied out at
+       the end (some hosts - Bitwig on Linux - hand over outputs that share memory with others, or with the mix).
+       Every drum stays in the main mix and its own output gets a copy (Bitwig and others count every output as on,
+       routed or not); OUTS: SPLIT takes a drum on its own output out of the main mix */
+    if ((int)outScratch.size() < NINST * n)
+        outScratch.assign((size_t)(NINST * n), 0.0f);
     for (int i = 0; i < NINST; ++i) {
         engine.sep[i] = nullptr;
-        /* OUTS: MIX - every drum in the main mix and the own outputs silent (a host that sums them, like Logic's
-           collapsed multi-output channel, would play them twice); SPLIT - a drum on its own output only */
-        if (splitOuts.load() && i + 1 < getBusCount(false) && getBus(false, i + 1)->isEnabled()) {
-            auto o = getBusBuffer(buffer, false, i + 1);
-            if (o.getNumChannels() > 0) {
-                o.clear();
-                engine.sep[i] = o.getWritePointer(0);
-            }
+        if (i + 1 < getBusCount(false) && getBus(false, i + 1)->isEnabled()
+            && getBusBuffer(buffer, false, i + 1).getNumChannels() > 0) {
+            engine.sep[i] = outScratch.data() + (size_t)(i * n);
+            std::fill(engine.sep[i], engine.sep[i] + n, 0.0f);
         }
     }
     engine.sepAt = 0;
@@ -573,12 +575,15 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     }
     if (t.playing && !hostPlay)
         internalPpq += n * spb;
-    /* a drum's own output: its sound on both sides */
+    /* a drum's own output: its sound on both sides - never into a channel that is the main mix's memory */
     for (int i = 0; i < NINST; ++i)
         if (engine.sep[i] != nullptr) {
             auto o = getBusBuffer(buffer, false, i + 1);
-            for (int c = 1; c < o.getNumChannels(); ++c)
-                o.copyFrom(c, 0, o, 0, 0, n);
+            for (int c = 0; c < o.getNumChannels(); ++c) {
+                float *d = o.getWritePointer(c);
+                if (d != L && d != R)
+                    std::memcpy(d, engine.sep[i], sizeof(float) * (size_t)n);
+            }
         }
     /* the notes out: the pads' (their note offs when due); what came in is not sent back */
     for (int i = 0; i < nOffs;) {
