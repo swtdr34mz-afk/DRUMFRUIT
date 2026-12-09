@@ -99,6 +99,7 @@ public:
     std::atomic<int> stepNow{-1}, patternNow{0};
     std::atomic<long long> stepCount{-1};
     std::atomic<float> meter[df::NINST] = {};
+    std::vector<float> outScratch;   /* the drums' own outputs, before they are copied to the host */
     std::atomic<bool> hostPlaying{false};
 
     /* the patterns: read and written under the lock (the panel edits them, the audio thread plays them) */

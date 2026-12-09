@@ -8,6 +8,9 @@ Discord post follow.
 
 ## Unreleased
 
+- Multi-out fixed: every drum's own output now carries its sound (Bitwig & co. showed silent outputs), the drum stays in the main mix too; OUTS: SPLIT takes it out of the mix
+- Multi-out: no more noise bursts in hosts that share memory between outputs (Bitwig on Linux)
+
 ## 1.7.8
 <!-- no-announce -->
 - Mac installer: the VST3 now goes into /Library/Audio/Plug-Ins/VST3/SWTDR34MZ (same as P0RT4L); an older copy right in VST3 is removed, so the DAW does not list it twice.
