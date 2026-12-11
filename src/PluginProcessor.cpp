@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Presets.h"
+#include "SwtdFolder.h"
 
 using namespace df;
 
@@ -156,7 +157,7 @@ bool DrumfruitProcessor::kitEdited() const
 
 juce::File DrumfruitProcessor::kitFolder()
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("DRUMFRUIT INSECT").getChildFile("Kits");
+    return swtd::folder::of("DRUMFRUIT INSECT").getChildFile("Kits");
 }
 
 void DrumfruitProcessor::loadUserKits()

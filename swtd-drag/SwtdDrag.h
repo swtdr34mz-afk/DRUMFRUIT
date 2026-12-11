@@ -12,6 +12,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 #include <vector>
+#include "../src/SwtdFolder.h"
 
 namespace swtd::drag
 {
@@ -39,7 +40,7 @@ inline juce::File folder(const juce::String &product)
     auto music = juce::File::getSpecialLocation(juce::File::userMusicDirectory);
     if (!music.isDirectory())
         music = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
-    auto d = music.getChildFile(product).getChildFile("Drags");
+    auto d = music.getChildFile("swtdr34mz").getChildFile(product).getChildFile("Drags");
     d.createDirectory();
     return d;
 }
