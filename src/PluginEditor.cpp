@@ -188,6 +188,7 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
     s = juce::jlimit(0.34, fit, s);
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
+    help.withManual(kManual, juce::String::fromUTF8("DRUMFRUIT INSECT"));
     addAndMakeVisible(help);
     help.place(HELP_X, -HELP_Y, HELP_D);
     swtd::fitToScreen(*this);   /* never larger than the screen it opens on */

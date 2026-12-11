@@ -4,6 +4,7 @@
  * with the project, and a new instance opens at the size last used. */
 #pragma once
 #include "TipsText.h"
+#include "ManualText.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include "ui/Panel.h"
