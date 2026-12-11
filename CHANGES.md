@@ -7,7 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
-- Mac: the standalone app no longer crashes when you press "Bluetooth MIDI" in the Audio/MIDI settings - macOS now asks once for Bluetooth access and Bluetooth MIDI devices work
+- Mac: the standalone app no longer crashes when you press "Bluetooth MIDI" in the Audio/MIDI settings - macOS now asks once for Bluetooth access and Bluetooth MIDI devices work <!-- no-announce -->
 
 ## 1.7.9
 - Multi-out fixed: every drum's own output now carries its sound (Bitwig & co. showed silent outputs), the drum stays in the main mix too; OUTS: SPLIT takes it out of the mix
