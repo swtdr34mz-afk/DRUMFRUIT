@@ -7,7 +7,9 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
-- New STUDIO view (the STUDIO key in the top bar), the same as in HERZRASEN: all ten tracks as rows of steps with accents, Color, repeats and micro timing, mute, solo and a meter per track, the length dragged at a track's end, the bank's patterns as tiles, the swing, and the ten pads below [minor]
+
+## 1.8.0
+- New STUDIO view (the STUDIO key in the top bar), the same as in HERZRASEN: all ten tracks as rows of steps with accents, Color, repeats and micro timing, mute, solo and a meter per track, the length dragged at a track's end, the bank's patterns as tiles, the swing, and the ten pads below
 - Parameter locks: right-click a step to hold it, then every knob of its voice in the strip - pitch, decay, tone, level, the reverb send - sets that step's own value, played by that hit only
 - A lock lane under the grid draws one knob over the steps like automation; paint it with the mouse, right button to erase
 - The held step's accent, Color, repeats and micro timing as fields; COPY / PASTE / CLEAR for the pattern
