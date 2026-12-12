@@ -30,6 +30,74 @@ int main(int argc, char **argv)
     proc.setStateInformation(st.getData(), (int)st.getSize());
     std::printf("processed: peak %.3f, state %d bytes\n", peak, (int)st.getSize());
 
+    {
+        /* parameter locks: a pattern with locks, saved, loaded into a second plugin */
+        DrumfruitProcessor a;
+        auto pt = a.patternCopy(5);
+        pt.s[df::I_FM][7].f = df::S_ON;
+        pt.s[df::I_FM][7].lk[0] = 200;
+        pt.s[df::I_FM][7].lk[5] = 9;
+        pt.s[df::I_KICK][63].lk[1] = 255;
+        a.setPattern(5, pt);
+        juce::MemoryBlock mb;
+        a.getStateInformation(mb);
+        DrumfruitProcessor b;
+        b.setStateInformation(mb.getData(), (int)mb.getSize());
+        auto q = b.patternCopy(5);
+        const bool ok = q.s[df::I_FM][7].lk[0] == 200 && q.s[df::I_FM][7].lk[5] == 9 && q.s[df::I_FM][7].lk[1] == 0 && q.s[df::I_KICK][63].lk[1] == 255
+                        && (q.s[df::I_FM][7].f & df::S_ON);
+        std::printf("lock state test: %s\n", ok ? "passed" : "FAILED");
+        if (!ok)
+            return 1;
+    }
+    {
+        /* STUDIO: a click lights an empty step, a right click holds it, its strip's first knob dragged locks it only */
+        DrumfruitProcessor q;
+        q.setPlayConfigDetails(0, 2, 48000.0, 512);
+        q.prepareToPlay(48000.0, 512);
+        std::unique_ptr<juce::AudioProcessorEditor> qe(q.createEditor());
+        auto &st = dynamic_cast<DrumfruitEditor *>(qe.get())->getStudio();
+        const int pi = df::stepOf(df::P_PATTERN, q.param(df::P_PATTERN)->getValue());
+        auto before = q.patternCopy(pi);
+        int s0 = 0;
+        while (s0 < 16 && (before.s[df::I_SN1][s0].f & df::S_ON)) ++s0;
+        const float knob = q.param(df::P_SN1_DECAY)->getValue();
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        auto t = juce::Time::getCurrentTime();
+        auto ev = [&](juce::Point<float> p0, juce::ModifierKeys m) { return juce::MouseEvent(src, p0, m, 1.0f, 0, 0, 0, 0, &st, &st, t, p0, t, 1, false); };
+        const float k = (float)dfui::Panel::W / 1600.0f;
+        juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier), none;
+        juce::ModifierKeys right(juce::ModifierKeys::rightButtonModifier | juce::ModifierKeys::popupMenuClickModifier);
+        juce::Point<float> cell((166.0f + (float)s0 * 50.0f + 25.0f) * k, (70.0f + 52.0f * df::I_SN1 + 26.0f) * k);
+        st.mouseDown(ev(cell, left)); st.mouseUp(ev(cell, none));
+        st.mouseDown(ev(cell, right)); st.mouseUp(ev(cell, none));
+        juce::Point<float> kn((990.0f + 39.0f) * k, (70.0f + 52.0f * df::I_SN1 + 26.0f) * k);
+        st.mouseDown(ev(kn, left)); st.mouseDrag(ev(kn.translated(40.0f, 0.0f), left)); st.mouseUp(ev(kn.translated(40.0f, 0.0f), none));
+        auto after = q.patternCopy(pi);
+        const bool lit = (after.s[df::I_SN1][s0].f & df::S_ON) != 0, locked = after.s[df::I_SN1][s0].lk[0] != 0;
+        const bool same = std::abs(q.param(df::P_SN1_DECAY)->getValue() - knob) < 1e-6f;
+        std::printf("studio lock test: %s (lit %d, locked %d, knob kept %d)\n", lit && locked && same ? "passed" : "FAILED", (int)lit, (int)locked, (int)same);
+        if (!(lit && locked && same))
+            return 1;
+    }
+    if (juce::SystemStats::getEnvironmentVariable("DF_STUDIO", {}).isNotEmpty()) {
+        /* the picture of the STUDIO view (a few locks on the kick's pitch, so the lane shows them) */
+        const int pi = df::stepOf(df::P_PATTERN, proc.param(df::P_PATTERN)->getValue());
+        auto pt = proc.patternCopy(pi);
+        const uint8_t v[4] = {60, 140, 0, 220};
+        for (int i = 0; i < 4; ++i)
+            if (pt.s[df::I_KICK][i * 4].f & df::S_ON) pt.s[df::I_KICK][i * 4].lk[0] = v[i];
+        proc.setPattern(pi, pt);
+        std::unique_ptr<juce::AudioProcessorEditor> se(proc.createEditor());
+        se->setSize(dfui::Panel::W, dfui::Panel::H + dfui::Bar::H);
+        auto im = se->createComponentSnapshot(se->getLocalBounds(), true, 1.0f);
+        juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
+        f.deleteFile();
+        juce::FileOutputStream os(f);
+        juce::PNGImageFormat().writeImageToStream(im, os);
+        std::printf("%s: %d x %d\n", out.toRawUTF8(), im.getWidth(), im.getHeight());
+        return 0;
+    }
     if (argc > 3 && juce::String(argv[3]) == "vibe") {
         /* the VIBE strip on, a few sends up (for the picture) */
         auto set = [&](int p, float v) { proc.param(p)->setValueNotifyingHost(v); };

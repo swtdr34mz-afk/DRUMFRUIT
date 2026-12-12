@@ -400,6 +400,35 @@ int main()
         std::printf("  clicks: worst %s %.1f x the sound's usual hiss\n", worstWhat, worst);
         CHECK(worst < 8.0f, "a click: %s, %.1f x the sound's usual hiss", worstWhat, worst);
     }
+    /* parameter locks (STUDIO): a step's pitch lock plays the kick higher, a decay lock shorter, the next plain hit as
+       the knob; every voice's locks stay finite */
+    {
+        Engine &en = *e;
+        auto plain = renderHit(48000.0f, I_KICK, Hit(), 1.0f, en);
+        Hit hp;
+        hp.lk[0] = lockByte(0.9f);
+        auto high = renderHit(48000.0f, I_KICK, hp, 1.0f, en);
+        float f0 = zcFreq(plain, 48000.0f, 9600, 19200), f1 = zcFreq(high, 48000.0f, 9600, 19200);
+        CHECK(f1 > f0 * 1.3f, "pitch lock: kick %.1f Hz, locked %.1f Hz", f0, f1);
+        Hit hd;
+        hd.lk[1] = lockByte(0.02f);
+        auto shrt = renderHit(48000.0f, I_KICK, hd, 1.0f, en);
+        double ep = 0, es = 0;
+        for (int i = 24000; i < 48000; ++i) { ep += (double)plain[(size_t)i] * plain[(size_t)i]; es += (double)shrt[(size_t)i] * shrt[(size_t)i]; }
+        CHECK(es < ep * 0.1, "decay lock: tail %g, locked %g", ep, es);
+        auto again = renderHit(48000.0f, I_KICK, Hit(), 1.0f, en);
+        float fa = zcFreq(again, 48000.0f, 9600, 19200);
+        CHECK(std::fabs(fa / f0 - 1.0f) < 0.03f, "after a locked hit, a plain one: %.1f Hz (the knob %.1f)", fa, f0);
+        for (int i = 0; i < NINST; ++i)
+            for (float v : {0.0f, 1.0f}) {
+                Hit h;
+                for (int k = 0; k < NLOCK; ++k) h.lk[k] = LOCK_PARAM[i][k] >= 0 ? lockByte(v) : 0;
+                auto x = renderHit(48000.0f, i, h, 0.5f, en);
+                bool fin = true;
+                for (float q : x) fin = fin && std::isfinite(q) && std::fabs(q) < 4.0f;
+                CHECK(fin, "%s locked at %g: not finite", INST_NAME[i], v);
+            }
+    }
     if (fails) { std::printf("%d failed\n", fails); return 1; }
     std::printf("all engine tests passed\n");
     return 0;

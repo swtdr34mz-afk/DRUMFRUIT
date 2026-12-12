@@ -13,10 +13,25 @@ namespace df
 constexpr int MAXSTEP = 64;
 enum StepFlag : uint8_t { S_ON = 1, S_ACC = 2, S_COL = 4 };
 
+/* the parameter locks: every knob of a track's voice, set by a step for its own hit (STUDIO); -1 none */
+constexpr int NLOCK = 8;
+extern const int LOCK_PARAM[NINST][NLOCK];
+extern const char *const LOCK_SHORT[NINST][NLOCK];   /* their names in the STUDIO strip (three letters) */
+inline float lockValue(uint8_t v) { return (float)(v - 1) / 254.0f; }
+inline uint8_t lockByte(float v) { return (uint8_t)(1 + (int)(v < 0.0f ? 0.0f : v > 1.0f ? 254.0f : v * 254.0f + 0.5f)); }
+
 struct Step {
+    uint8_t lk[NLOCK] = {};   /* the locks: 0 the knob, 1..255 the step's own value */
     uint8_t f = 0;          /* StepFlag */
     uint8_t rep = 1;        /* 1..4 */
     int8_t shift = 0;       /* -50..+50: a percentage of a step */
+    bool locked() const
+    {
+        for (uint8_t v : lk)
+            if (v)
+                return true;
+        return false;
+    }
 };
 
 struct Pattern {

@@ -8,6 +8,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include "ui/Panel.h"
+#include "ui/Studio.h"
 
 namespace dfui
 {
@@ -27,9 +28,11 @@ public:
     void mouseExit(const juce::MouseEvent &) override { repaint(); }
     void refresh() { timerCallback(); }   /* the shown kit, now (for the film, which has no message loop) */
     bool gmShown = true, splitShown = false;                  /* the MIDI map shown on its key */
+    std::function<void()> onStudio;              /* PANEL / STUDIO */
+    bool studio = false;
 
 private:
-    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_OUTS, B_MIDI, NB };
+    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_OUTS, B_MIDI, B_STUDIO, NB };
     juce::Rectangle<float> box(int b) const;
     void timerCallback() override;
     void kitMenu();
@@ -47,6 +50,7 @@ public:
     void paint(juce::Graphics &) override {}
     void resized() override;
     dfui::Panel &getPanel() { return panel; }
+    dfui::Studio &getStudio() { return studio; }
     dfui::Bar &getBar() { return bar; }
 
 private:
@@ -54,6 +58,7 @@ private:
     juce::SharedResourcePointer<dfui::Shared> shared;   /* (the fonts: alive as long as the window, let go with it) */
     dfui::Bar bar{proc};
     dfui::Panel panel;
+    dfui::Studio studio{proc};                    /* (the STUDIO view: in the panel's place, the bar's key switches) */
     bool sized = false;
 private:
 /* tooltips (the control under the mouse: its name and the manual's line) and the ? button (SwtdHelp.h) */

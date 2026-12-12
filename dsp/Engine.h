@@ -78,6 +78,19 @@ public:
 private:
     float sr = 48000.0f;
     float par[NPARAM] = {};
+    /* the parameter locks each voice's last hit brought (STUDIO), and which hat was hit last (they share a circuit) */
+    uint8_t lockNow[NINST][NLOCK] = {};
+    int lastHat = I_CH;
+    bool anyLock(int i) const
+    {
+        for (uint8_t v : lockNow[i])
+            if (v)
+                return true;
+        return false;
+    }
+    void lockOn(int inst, float *keep);
+    void lockOff(int inst, const float *keep);
+    float lockedParam(int inst, int p) const;
     Kick kick;
     Snare1 sn1;
     Snare2 sn2;
