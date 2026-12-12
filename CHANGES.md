@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- DARK key in the top bar: the case in graphite instead of its off-white paint - easier on the eyes in a dim studio. Kept with the project, and new instances start with the last choice
 
 ## 1.8.0
 - New STUDIO view (the STUDIO key in the top bar), the same as in HERZRASEN: all ten tracks as rows of steps with accents, Color, repeats and micro timing, mute, solo and a meter per track, the length dragged at a track's end, the bank's patterns as tiles, the swing, and the ten pads below

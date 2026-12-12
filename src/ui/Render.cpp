@@ -267,6 +267,10 @@ struct WearGrid {
 };
 } // namespace
 
+namespace { std::atomic<bool> darkCase{false}; }
+void setDarkPanel(bool on) { darkCase.store(on); }
+bool darkPanel() { return darkCase.load(); }
+
 float jitter(uint32_t seed, int k) { return h01(k, 77, seed) * 2.0f - 1.0f; }
 float shadowMargin(float d) { return d * 0.32f + 4.0f; }
 
@@ -279,6 +283,7 @@ juce::Image renderFace(float w, float h, float sc, const std::vector<juce::Point
     const WearGrid wg(w, h, hot, 60.0f, 50.0f);
     const float side = 9.0f;      /* the orange sides of the case */
     const float lampX = 0.80f * w, lampY = 0.14f * h;
+    const bool dark = darkPanel();
     parallelRows(Hh, [&](int y) {
         const float uy = ((float)y + 0.5f) / sc;
         for (int x = 0; x < W; x++) {
@@ -323,27 +328,39 @@ juce::Image renderFace(float w, float h, float sc, const std::vector<juce::Point
             /* the paint is never quite even: a slow mottle, a touch yellower in places (age) */
             float mottle = fbm(ux * 0.010f, uy * 0.010f, 404u, 3) - 0.5f;
             float age = smooth(0.45f, 0.8f, fbm(ux * 0.004f + 3.0f, uy * 0.004f, 99u, 3));
-            float base = 0.885f + 0.02f * mottle;
-            r = base * (0.80f + 0.22f * diff) * light;
-            g = base * 0.988f * (0.80f + 0.22f * diff) * light;
-            b = base * (0.955f - 0.035f * age) * (0.80f + 0.22f * diff) * light;
+            float base = dark ? 0.135f + 0.008f * mottle : 0.885f + 0.02f * mottle;
+            if (dark) {   /* graphite: a cool dark grey, its orange-peel shows more in the light */
+                r = base * 0.97f * (0.72f + 0.42f * diff) * light;
+                g = base * (0.72f + 0.42f * diff) * light;
+                b = base * 1.06f * (0.72f + 0.42f * diff) * light;
+            } else {
+                r = base * (0.80f + 0.22f * diff) * light;
+                g = base * 0.988f * (0.80f + 0.22f * diff) * light;
+                b = base * (0.955f - 0.035f * age) * (0.80f + 0.22f * diff) * light;
+            }
             /* the lamp's reflection: a broad soft spot, broken up - only where the paint is smooth enough to show it */
             float lx = (ux - lampX) / (0.30f * w), ly = (uy - lampY) / (0.26f * h);
             float spot = std::exp(-(lx * lx + ly * ly) * 1.6f);
             float smoothPaint = smooth(0.30f, 0.75f, fbm(ux * 0.012f + 11.0f, uy * 0.012f, 515u, 3));
             float glint = std::pow(juce::jmax(0.0f, dot3(n, HL)), 80.0f);
-            float sheen = spot * (0.035f + 0.03f * smoothPaint + 0.05f * glint * (0.4f + 0.6f * smoothPaint));
+            float sheen = spot * (0.035f + 0.03f * smoothPaint + 0.05f * glint * (0.4f + 0.6f * smoothPaint)) * (dark ? 1.5f : 1.0f);
             r += sheen;
             g += sheen;
             b += sheen * 0.97f;
             /* the grime: a grey film in the corners and along the edges, and where hands go */
             float wear = wg.at(ux, uy);
             float grime = 0.03f * (1.0f - smooth(0.0f, 30.0f, ed)) + wear * (0.012f + 0.02f * fbm(ux * 0.07f, uy * 0.07f, 55u, 3));
-            r -= grime * 0.95f;
-            g -= grime;
-            b -= grime * 1.1f;
+            if (dark) {   /* (on graphite the grime is a pale dusty film) */
+                r += grime * 0.85f;
+                g += grime * 0.82f;
+                b += grime * 0.78f;
+            } else {
+                r -= grime * 0.95f;
+                g -= grime;
+                b -= grime * 1.1f;
+            }
             /* the paint's grit */
-            float grit = (h01(x, y, 17u) - 0.5f) * 0.016f;
+            float grit = (h01(x, y, 17u) - 0.5f) * (dark ? 0.010f : 0.016f);
             r += grit;
             g += grit;
             b += grit;
@@ -375,7 +392,8 @@ void addFingerprints(juce::Image &img, float sc, const std::vector<juce::Point<f
                 /* on matte off-white: a faint grey of the skin's grease, and a sheen where the lamp falls on it */
                 float lx = ((float)x / sc - 0.8f * W) / (0.35f * W), ly = ((float)y / sc - 0.14f * Hh) / (0.3f * Hh);
                 float lamp = std::exp(-(lx * lx + ly * ly) * 1.3f);
-                float dark = 0.045f * f, shine = 0.05f * f * lamp;
+                /* (on graphite: a pale haze of the grease instead, and the lamp shows in it more) */
+                float dark = (darkPanel() ? -0.03f : 0.045f) * f, shine = 0.05f * f * lamp * (darkPanel() ? 1.6f : 1.0f);
                 float r = c.getFloatRed() - dark + shine, g = c.getFloatGreen() - dark * 1.02f + shine,
                       b = c.getFloatBlue() - dark * 1.1f + shine;
                 bd.setPixelColour(x, y, juce::Colour::fromFloatRGBA(clamp01(r), clamp01(g), clamp01(b), 1.0f));

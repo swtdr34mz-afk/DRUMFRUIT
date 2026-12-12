@@ -67,6 +67,8 @@ public:
     std::atomic<int> uiMode{M_STEP}, selInst{df::I_KICK}, tomType{0}, cymType{0}, page{0};
     std::atomic<float> uiScale{0.75f};
     std::atomic<bool> uiScaleSet{false};
+    /* DARK: the case in graphite (kept with the project; set: chosen for this project, else the last choice anywhere) */
+    std::atomic<bool> darkCase{false}, darkCaseSet{false};
     /* the sequencer's live controls from the panel (the engine's Live, set each block) */
     std::atomic<bool> recording{false}, unquantized{false}, atEnd{true}, rollerMode{true};
     std::atomic<bool> muteOn{false}, soloOn{false};

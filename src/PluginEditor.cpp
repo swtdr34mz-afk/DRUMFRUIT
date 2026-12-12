@@ -15,7 +15,7 @@ const juce::Colour ORANGE_LED(0xffff8a1f);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 420}, {542, 92}, {884, 144}, {1040, 168}, {724, 150}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 420}, {542, 92}, {884, 144}, {1040, 122}, {724, 150}, {1168, 62}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -79,9 +79,12 @@ void Bar::paint(juce::Graphics &g)
         g.setFont(font(16.0f, true));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
                        : b == B_SAVE ? "SAVE" : b == B_OUTS ? (splitShown ? "OUTS: SPLIT" : "OUTS: MIX")
-                       : b == B_MIDI ? (gmShown ? "MIDI: GM" : "MIDI: CLASSIC") : (studio ? "PANEL" : "STUDIO");
+                       : b == B_MIDI ? (gmShown ? "MIDI: GM" : "MIDI: CLASSIC") : b == B_STUDIO ? (studio ? "PANEL" : "STUDIO")
+                       : (proc.darkCase.load() ? "LIGHT" : "DARK");
         if (b == B_STUDIO)
             g.setColour(studio ? ORANGE_LED : juce::Colour(0xffe6e3dc));
+        if (b == B_DARK)
+            g.setFont(font(13.0f, true));
         if (b == B_MIDI || b == B_OUTS)
             g.setFont(font(14.0f, true));
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
@@ -158,6 +161,7 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_OUTS: proc.splitOuts = !proc.splitOuts.load(); timerCallback(); break;   /* own outputs: copies, or out of the mix */
     case B_MIDI: proc.gmMap = !proc.gmMap.load(); timerCallback(); break;   /* the notes: General MIDI or the old map */
     case B_STUDIO: studio = !studio; if (onStudio) onStudio(); break;
+    case B_DARK: if (onDark) onDark(); break;
     default: break;
     }
     timerCallback();
@@ -170,6 +174,16 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
     addAndMakeVisible(bar);
     addAndMakeVisible(panel);
     addChildComponent(studio);
+    /* DARK: this project's choice, or the last one anywhere */
+    if (!proc.darkCaseSet.load())
+        proc.darkCase = winsize::lastDark();
+    bar.onDark = [this] {
+        proc.darkCase = !proc.darkCase.load();
+        proc.darkCaseSet = true;
+        winsize::rememberDark(proc.darkCase.load());
+        panel.restyle();
+    };
+    if (auto *dk = std::getenv("DF_DARK")) proc.darkCase = juce::String(dk) == "1";   /* (the snapshot tool's) */
     bar.onStudio = [this] {
         studio.setVisible(bar.studio);
         panel.setVisible(!bar.studio);
