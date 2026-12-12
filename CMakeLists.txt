@@ -74,6 +74,7 @@ set(DRUMFRUIT_SOURCES
     src/PluginEditor.cpp
     src/ui/Panel.cpp
     src/ui/Render.cpp
+    src/ui/Studio.cpp
     dsp/Engine.cpp
     dsp/Fx.cpp
     dsp/Voices.cpp

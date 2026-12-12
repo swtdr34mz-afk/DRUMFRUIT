@@ -16,7 +16,8 @@ juce::String textOf(int p, float v)
     return b;
 }
 
-/* a pattern into a stream and back (the project's state); version 2 (1: without the tracks' randomness) */
+/* a pattern into a stream and back (the project's state); version 3 (2: without the steps' parameter locks, 1: without
+ * the tracks' randomness either) */
 void writePattern(juce::OutputStream &o, const Pattern &p)
 {
     o.writeByte((char)p.length);
@@ -32,6 +33,27 @@ void writePattern(juce::OutputStream &o, const Pattern &p)
             o.writeByte((char)p.s[t][s].shift);
         }
     }
+    /* (version 3) the locks: how many steps have any, then each: track, step, which (a bit each), their values */
+    int n = 0;
+    for (int t = 0; t < NINST; ++t)
+        for (int s = 0; s < MAXSTEP; ++s)
+            n += p.s[t][s].locked() ? 1 : 0;
+    o.writeShort((short)n);
+    for (int t = 0; t < NINST; ++t)
+        for (int s = 0; s < MAXSTEP; ++s) {
+            const Step &st = p.s[t][s];
+            if (!st.locked())
+                continue;
+            o.writeByte((char)t);
+            o.writeByte((char)s);
+            int mask = 0;
+            for (int k = 0; k < NLOCK; ++k)
+                mask |= st.lk[k] ? 1 << k : 0;
+            o.writeByte((char)mask);
+            for (int k = 0; k < NLOCK; ++k)
+                if (st.lk[k])
+                    o.writeByte((char)st.lk[k]);
+        }
 }
 
 bool readPattern(juce::InputStream &in, Pattern &p, int version)
@@ -48,6 +70,18 @@ bool readPattern(juce::InputStream &in, Pattern &p, int version)
             p.s[t][s].f = (uint8_t)(in.readByte() & 7);
             p.s[t][s].rep = (uint8_t)juce::jlimit(1, 4, (int)(uint8_t)in.readByte());
             p.s[t][s].shift = (int8_t)juce::jlimit(-50, 50, (int)(int8_t)in.readByte());
+        }
+    }
+    if (version >= 3) {
+        int n = juce::jlimit(0, NINST * MAXSTEP, (int)in.readShort());
+        for (int i = 0; i < n && !in.isExhausted(); ++i) {
+            int t = (uint8_t)in.readByte(), s = (uint8_t)in.readByte(), mask = (uint8_t)in.readByte();
+            for (int k = 0; k < 8; ++k)
+                if ((mask >> k) & 1) {
+                    auto v = (uint8_t)in.readByte();
+                    if (t < NINST && s < MAXSTEP && k < NLOCK && LOCK_PARAM[t][k] >= 0)
+                        p.s[t][s].lk[k] = v;
+                }
         }
     }
     return !in.isExhausted() || in.getPosition() > 0;
@@ -608,7 +642,7 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     auto state = apvts.copyState();
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     juce::MemoryOutputStream pats;
-    pats.writeInt(2);
+    pats.writeInt(3);
     {
         const juce::SpinLock::ScopedLockType l(patLock);
         for (int i = 0; i < NPATTERN; ++i)
@@ -625,6 +659,8 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("kitName", getProgramName(currentKit.load()));
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
+    if (darkCaseSet.load())
+        xml->setAttribute("darkCase", darkCase.load());
     copyXmlToBinary(*xml, destData);
 }
 
@@ -637,7 +673,7 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
     if (mb.fromBase64Encoding(xml->getStringAttribute("patterns"))) {
         juce::MemoryInputStream in(mb, false);
         int version = in.readInt();
-        if (version == 1 || version == 2) {
+        if (version >= 1 && version <= 3) {
             std::vector<Pattern> ps((size_t)NPATTERN);
             bool ok = true;
             for (auto &p : ps)
@@ -665,6 +701,11 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
         uiScale = (float)xml->getDoubleAttribute("uiScale", 0.75);
         uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
     }
+    if (xml->hasAttribute("darkCase")) {
+        darkCase = xml->getBoolAttribute("darkCase", false);
+        darkCaseSet = true;
+    }
+    xml->removeAttribute("darkCase");
     xml->removeAttribute("uiScale");
     xml->removeAttribute("uiScaleSet");
     /* the kit the project had (by its name: the user's kits may have changed since); its knobs come with the state */

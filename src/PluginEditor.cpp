@@ -15,7 +15,7 @@ const juce::Colour ORANGE_LED(0xffff8a1f);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 420}, {542, 92}, {884, 144}, {1040, 168}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 420}, {542, 92}, {884, 144}, {1040, 122}, {724, 150}, {1168, 62}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -79,7 +79,12 @@ void Bar::paint(juce::Graphics &g)
         g.setFont(font(16.0f, true));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
                        : b == B_SAVE ? "SAVE" : b == B_OUTS ? (splitShown ? "OUTS: SPLIT" : "OUTS: MIX")
-                       : (gmShown ? "MIDI: GM" : "MIDI: CLASSIC");
+                       : b == B_MIDI ? (gmShown ? "MIDI: GM" : "MIDI: CLASSIC") : b == B_STUDIO ? (studio ? "PANEL" : "STUDIO")
+                       : (proc.darkCase.load() ? "LIGHT" : "DARK");
+        if (b == B_STUDIO)
+            g.setColour(studio ? ORANGE_LED : juce::Colour(0xffe6e3dc));
+        if (b == B_DARK)
+            g.setFont(font(13.0f, true));
         if (b == B_MIDI || b == B_OUTS)
             g.setFont(font(14.0f, true));
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
@@ -87,10 +92,6 @@ void Bar::paint(juce::Graphics &g)
     g.setColour(ORANGE_LED);
     g.setFont(font(14.0f, true));
     g.drawText("KIT", juce::Rectangle<float>(650, 0, 40, (float)H), juce::Justification::centredLeft);
-    g.setColour(juce::Colour(0xff9a978f));
-    g.setFont(font(12.5f, false));
-    g.drawFittedText("the sound of all ten drums", juce::Rectangle<float>(684, 0, 190, (float)H).toNearestInt(),
-                     juce::Justification::centredLeft, 1, 0.8f);
 }
 
 void Bar::kitMenu()
@@ -159,6 +160,8 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_SAVE: saveDialog(); break;
     case B_OUTS: proc.splitOuts = !proc.splitOuts.load(); timerCallback(); break;   /* own outputs: copies, or out of the mix */
     case B_MIDI: proc.gmMap = !proc.gmMap.load(); timerCallback(); break;   /* the notes: General MIDI or the old map */
+    case B_STUDIO: studio = !studio; if (onStudio) onStudio(); break;
+    case B_DARK: if (onDark) onDark(); break;
     default: break;
     }
     timerCallback();
@@ -170,6 +173,30 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
 {
     addAndMakeVisible(bar);
     addAndMakeVisible(panel);
+    addChildComponent(studio);
+    /* DARK: this project's choice, or the last one anywhere */
+    if (!proc.darkCaseSet.load())
+        proc.darkCase = winsize::lastDark();
+    bar.onDark = [this] {
+        proc.darkCase = !proc.darkCase.load();
+        proc.darkCaseSet = true;
+        winsize::rememberDark(proc.darkCase.load());
+        panel.restyle();
+    };
+    if (auto *dk = std::getenv("DF_DARK")) proc.darkCase = juce::String(dk) == "1";   /* (the snapshot tool's) */
+    bar.onStudio = [this] {
+        studio.setVisible(bar.studio);
+        panel.setVisible(!bar.studio);
+        if (bar.studio) studio.grabKeyboardFocus();
+    };
+    if (std::getenv("DF_STUDIO") != nullptr) {   /* (the snapshot tool's: the STUDIO view, a step held) */
+        bar.studio = true;
+        bar.onStudio();
+        if (auto *pk = std::getenv("DF_PICK")) {
+            auto a = juce::StringArray::fromTokens(pk, ",", "");
+            if (a.size() == 2) studio.hold(a[0].getIntValue(), a[1].getIntValue());
+        }
+    }
     const double W = dfui::Panel::W, H = dfui::Panel::H + dfui::Bar::H;
     /* as large as fits the screen at most (and the first time, that large) */
     auto area = juce::Rectangle<int>(0, 0, 1920, 1080);
@@ -207,6 +234,8 @@ void DrumfruitEditor::resized()
     bar.setTransform(juce::AffineTransform::scale(s));
     bar.setBounds(0, 0, dfui::Panel::W, dfui::Bar::H);
     panel.setTransform(juce::AffineTransform::scale(s).translated(0.0f, (float)dfui::Bar::H * s));
+    studio.setBounds(0, 0, dfui::Panel::W, dfui::Panel::H);
+    studio.setTransform(panel.getTransform());
     if (!sized)
         return;
     proc.uiScale = s;
