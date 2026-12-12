@@ -20,23 +20,23 @@ constexpr float RIGHT_Y = LANE_Y;
 constexpr float PADS_Y = BOT_Y + 48.0f;   /* the pads, below everything (the panel is tall) */
 constexpr int NBANK = NPATTERN / 16;
 /* the colours: the STUDIO layout of HERZRASEN, in this machine's own colours */
-const juce::Colour BG(0xffe4e0d6);
-const juce::Colour LINE(0xffcfcabe);
-const juce::Colour TXT(0xff2a2824);
-const juce::Colour DIMT(0xff7c776e);
-const juce::Colour CY(0xff7f5ad0);
-const juce::Colour PU(0xffa98ae6);
-const juce::Colour YEL(0xff2fae78);
-const juce::Colour ROWSEL(0xffd4cdea);
-const juce::Colour ROWALT(0xffdcd8ce);
-const juce::Colour CELLB(0xffc9c4b8);
-const juce::Colour CELLA(0xffd1ccc0);
-const juce::Colour OFF(0xffbcb7ab);
-const juce::Colour TILECUR(0xffd8cff0);
-const juce::Colour HELD(0xffc4bce0);
-const juce::Colour LANEBG(0xffd6d1c6);
+const juce::Colour BG(0xff141414);
+const juce::Colour LINE(0xff272625);
+const juce::Colour TXT(0xffece6dc);
+const juce::Colour DIMT(0xff8c8781);
+const juce::Colour CY(0xff9a78e6);
+const juce::Colour PU(0xffa27ff0);
+const juce::Colour YEL(0xff4fd08f);
+const juce::Colour ROWSEL(0xff201d28);
+const juce::Colour ROWALT(0xff181818);
+const juce::Colour CELLB(0xff1f1e1e);
+const juce::Colour CELLA(0xff272626);
+const juce::Colour OFF(0xff0e0e0e);
+const juce::Colour TILECUR(0xff2a2436);
+const juce::Colour HELD(0xff2f2b38);
+const juce::Colour LANEBG(0xff1b1a1a);
 const juce::Colour ACC(0xffff7f9e);   /* (an accented trig) */
-const juce::Colour PAD(0xffd6d0c4);
+const juce::Colour PAD(0xff1e1630);
 const char *const FIELD[4] = {"ACCENT", "COLOR", "REPEAT", "MICRO"};
 
 juce::Rectangle<float> cellR(int t, int i) { return {GRID_X + (float)i * CELL + 2.0f, TOP + (float)t * ROW + 4.0f, CELL - 4.0f, ROW - 8.0f}; }
@@ -157,9 +157,9 @@ void Studio::paint(juce::Graphics &g)
     g.addTransform(juce::AffineTransform::scale(scale()));
     const Pattern &p = snap;
     const float SH = (float)getHeight() / scale();
-    const auto mouse = sheet(getMouseXYRelative().toFloat());   /* (DRUMFRUIT: the light panel's colours, a light sheet) */
+    const auto mouse = sheet(getMouseXYRelative().toFloat());   /* (DRUMFRUIT: the panel's purple, pink and green on graphite) */
     auto button = [&](juce::Rectangle<float> r, const juce::String &s, bool on, float fs = 13.0f) {
-        g.setColour(on ? CY.withAlpha(0.25f) : (r.contains(mouse) ? LINE.darker(0.08f) : LINE));
+        g.setColour(on ? CY.withAlpha(0.25f) : (r.contains(mouse) ? LINE.brighter(0.12f) : LINE));
         g.fillRoundedRectangle(r, 4.0f);
         g.setColour(on ? CY : TXT);
         g.setFont(font(fs, true));
@@ -234,7 +234,7 @@ void Studio::paint(juce::Graphics &g)
                     g.setColour(c);
                     g.fillRoundedRectangle(tr.withTrimmedTop(tr.getHeight() * 0.18f), 3.0f);
                     if (st.f & S_COL) {   /* Color, written on it */
-                        g.setColour(juce::Colours::black.withAlpha(0.35f));
+                        g.setColour(juce::Colours::black.withAlpha(0.55f));
                         g.fillRect(tr.withTop(tr.getBottom() - 12.0f));
                         g.setColour(YEL);
                         g.setFont(font(9.0f, true));
