@@ -34,6 +34,9 @@ void Engine::prepare(float sampleRate)
 /* every voice silent and as built (the same seeds: the same "components" each time) */
 void Engine::reset()
 {
+    for (auto &v : lockNow)
+        for (auto &k : v)
+            k = 0;
     kick = Kick();
     sn1 = Snare1();
     sn2 = Snare2();
@@ -76,6 +79,60 @@ void Engine::reset()
     distMix = par[P_DIST_ON] >= 0.5f ? 1.0f : 0.0f;
 }
 
+/* the parameter locks: each track's knobs (the toms share theirs, so do the hats' tone, the cymbal's and cowbell's send) */
+const int LOCK_PARAM[NINST][NLOCK] = {
+    {P_KICK_PITCH, P_KICK_DECAY, P_KICK_LEVEL, P_SEND_KICK, -1, -1, -1, -1},
+    {P_SN1_DECAY, P_SN1_TONE, P_SN1_LEVEL, P_SEND_SN1, -1, -1, -1, -1},
+    {P_SN2_DECAY, P_SN2_TONE, P_SN2_LEVEL, P_SEND_SN2, -1, -1, -1, -1},
+    {P_TOM_PITCH, P_TOM_LEVEL, P_SEND_TOM, -1, -1, -1, -1, -1},
+    {P_TOM_PITCH, P_TOM_LEVEL, P_SEND_TOM, -1, -1, -1, -1, -1},
+    {P_CYM_DECAY, P_CYM_LEVEL, P_SEND_CYM, -1, -1, -1, -1, -1},
+    {P_COW_LEVEL, P_SEND_CYM, -1, -1, -1, -1, -1, -1},
+    {P_HAT_TONE, P_CH_LEVEL, P_SEND_CH, -1, -1, -1, -1, -1},
+    {P_OH_DECAY, P_HAT_TONE, P_OH_LEVEL, P_SEND_OH, -1, -1, -1, -1},
+    {P_FM_CAR, P_FM_MOD, P_FM_AMOUNT, P_FM_DECAY, P_FM_LEVEL, P_SEND_FM, -1, -1},
+};
+const char *const LOCK_SHORT[NINST][NLOCK] = {
+    {"TUN", "DEC", "LEV", "REV"},
+    {"DEC", "TON", "LEV", "REV"},
+    {"DEC", "TON", "LEV", "REV"},
+    {"TUN", "LEV", "REV"},
+    {"TUN", "LEV", "REV"},
+    {"DEC", "LEV", "REV"},
+    {"LEV", "REV"},
+    {"TON", "LEV", "REV"},
+    {"DEC", "TON", "LEV", "REV"},
+    {"CAR", "MOD", "AMT", "DEC", "LEV", "REV"},
+};
+
+/* a voice's locks laid over the parameters (the old values kept in keep[]) and taken off again */
+void Engine::lockOn(int inst, float *keep)
+{
+    for (int k = 0; k < NLOCK; ++k) {
+        const int p = LOCK_PARAM[inst][k];
+        if (p >= 0) {
+            keep[k] = par[p];
+            if (lockNow[inst][k])
+                par[p] = lockValue(lockNow[inst][k]);
+        }
+    }
+}
+
+void Engine::lockOff(int inst, const float *keep)
+{
+    for (int k = NLOCK - 1; k >= 0; --k)
+        if (LOCK_PARAM[inst][k] >= 0)
+            par[LOCK_PARAM[inst][k]] = keep[k];
+}
+
+float Engine::lockedParam(int inst, int p) const
+{
+    for (int k = 0; k < NLOCK; ++k)
+        if (LOCK_PARAM[inst][k] == p && lockNow[inst][k])
+            return lockValue(lockNow[inst][k]);
+    return par[p];
+}
+
 void Engine::play(int inst, Hit h)
 {
     if ((live.mute >> inst) & 1u)
@@ -85,6 +142,13 @@ void Engine::play(int inst, Hit h)
         h.color = true;
     if (!hasColor(inst))
         h.color = false;
+    /* the hit's locks hold for its voice until the next hit (a hit without any: the knobs again) */
+    for (int k = 0; k < NLOCK; ++k)
+        lockNow[inst][k] = h.lk[k];
+    if (inst == I_CH || inst == I_OH)
+        lastHat = inst;
+    float keep[NLOCK];
+    lockOn(inst, keep);
     switch (inst) {
     case I_KICK: kick.trigger(h, par); break;
     case I_SN1: sn1.trigger(h, par); break;
@@ -98,6 +162,7 @@ void Engine::play(int inst, Hit h)
     case I_FM: fm.trigger(h, par); break;
     default: break;
     }
+    lockOff(inst, keep);
 }
 
 namespace
@@ -169,6 +234,8 @@ void Engine::collect(const Pattern &pat, long long sFrom, long long sTo, double 
                 e.h.vel = j ? vel * 0.8f : vel;
                 e.h.accent = acc && j == 0;
                 e.h.color = (st.f & S_COL) != 0;
+                for (int q = 0; q < NLOCK; ++q)
+                    e.h.lk[q] = st.lk[q];
             }
         }
     }
@@ -224,17 +291,23 @@ void Engine::renderOne(float &outL, float &outR, int s)
     /* the circuits' slow drift */
     kick.thermal(), sn1.thermal(), sn2.thermal(), tomH.thermal(), tomL.thermal(), cym.thermal(), cow.thermal();
     hats.thermal(), fm.thermal();
-    y[I_KICK] = kick.tick(par);
-    y[I_SN1] = sn1.tick(par);
-    y[I_SN2] = sn2.tick(par);
-    y[I_TOMH] = tomH.tick(par);
-    y[I_TOML] = tomL.tick(par);
-    y[I_CYM] = cym.tick(par);
-    y[I_COW] = cow.tick(par);
-    float hy = hats.tick(par);
+    /* each voice hears the knobs with its last hit's locks over them */
+    float keep[NLOCK];
+    float hy = 0.0f;
+#define DF_LOCKED(inst, expr) \
+    if (anyLock(inst)) { lockOn(inst, keep); expr; lockOff(inst, keep); } else { expr; }
+    DF_LOCKED(I_KICK, y[I_KICK] = kick.tick(par))
+    DF_LOCKED(I_SN1, y[I_SN1] = sn1.tick(par))
+    DF_LOCKED(I_SN2, y[I_SN2] = sn2.tick(par))
+    DF_LOCKED(I_TOMH, y[I_TOMH] = tomH.tick(par))
+    DF_LOCKED(I_TOML, y[I_TOML] = tomL.tick(par))
+    DF_LOCKED(I_CYM, y[I_CYM] = cym.tick(par))
+    DF_LOCKED(I_COW, y[I_COW] = cow.tick(par))
+    DF_LOCKED(lastHat, hy = hats.tick(par))
     y[I_CH] = hats.open ? 0.0f : hy;
     y[I_OH] = hats.open ? hy : 0.0f;
-    y[I_FM] = fm.tick(par);
+    DF_LOCKED(I_FM, y[I_FM] = fm.tick(par))
+#undef DF_LOCKED
     float sum = 0.0f, send = 0.0f;
     for (int i = 0; i < NINST; ++i) {
         /* each voice's VCA, a transistor stage: a touch of the second harmonic and soft peaks (more on loud hits) */
@@ -249,7 +322,7 @@ void Engine::renderOne(float &outL, float &outR, int s)
                 continue;
         }
         sum += y[i];
-        float sv = par[sendParam(i)];
+        float sv = lockedParam(i, sendParam(i));
         send += y[i] * sv * sv;
     }
     /* the output distortion, tuned for drums: a little bias (even harmonics), the lows kept out of its input a
