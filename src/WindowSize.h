@@ -28,4 +28,12 @@ inline void remember(double s)
     f.getParentDirectory().createDirectory();
     f.replaceWithText(juce::String(s, 4));
 }
+/* DARK: the last choice anywhere (the start for a new instance) */
+inline juce::File themeFile() { return file().getSiblingFile("theme.txt"); }
+inline bool lastDark() { return themeFile().loadFileAsString().trim() == "dark"; }
+inline void rememberDark(bool on)
+{
+    themeFile().getParentDirectory().createDirectory();
+    themeFile().replaceWithText(on ? "dark" : "light");
+}
 } // namespace winsize

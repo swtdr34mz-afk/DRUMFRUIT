@@ -29,10 +29,11 @@ public:
     void refresh() { timerCallback(); }   /* the shown kit, now (for the film, which has no message loop) */
     bool gmShown = true, splitShown = false;                  /* the MIDI map shown on its key */
     std::function<void()> onStudio;              /* PANEL / STUDIO */
+    std::function<void()> onDark;                /* DARK / LIGHT: the case */
     bool studio = false;
 
 private:
-    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_OUTS, B_MIDI, B_STUDIO, NB };
+    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_OUTS, B_MIDI, B_STUDIO, B_DARK, NB };
     juce::Rectangle<float> box(int b) const;
     void timerCallback() override;
     void kitMenu();

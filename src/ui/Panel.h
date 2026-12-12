@@ -50,6 +50,7 @@ public:
     ~Panel() override;
     void paint(juce::Graphics &) override;
     void poll();                                   /* the live parts brought up to date (the timer's work) */
+    void restyle() { bg = {}; repaint(); }         /* (DARK switched: the face made anew) */
 
     struct Knob;
     struct Btn;

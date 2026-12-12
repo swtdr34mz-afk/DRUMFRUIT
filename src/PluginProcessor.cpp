@@ -659,6 +659,8 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("kitName", getProgramName(currentKit.load()));
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
+    if (darkCaseSet.load())
+        xml->setAttribute("darkCase", darkCase.load());
     copyXmlToBinary(*xml, destData);
 }
 
@@ -699,6 +701,11 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
         uiScale = (float)xml->getDoubleAttribute("uiScale", 0.75);
         uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
     }
+    if (xml->hasAttribute("darkCase")) {
+        darkCase = xml->getBoolAttribute("darkCase", false);
+        darkCaseSet = true;
+    }
+    xml->removeAttribute("darkCase");
     xml->removeAttribute("uiScale");
     xml->removeAttribute("uiScaleSet");
     /* the kit the project had (by its name: the user's kits may have changed since); its knobs come with the state */
