@@ -47,6 +47,11 @@ void parallelRows(int rows, const std::function<void(int)> &row);
 float jitter(uint32_t seed, int k);
 float shadowMargin(float d);
 
+/* DARK: the case in graphite instead of its off-white paint (a key in the bar; kept with the project and as the start
+ * for a new instance). The face, its print, grease and scratches follow it. */
+void setDarkPanel(bool on);
+bool darkPanel();
+
 /* the panel's face (w x h units) into an RGB image of w*sc x h*sc; hot: where hands go */
 juce::Image renderFace(float w, float h, float sc, const std::vector<juce::Point<float>> &hot);
 /* grease on the light paint: a faint darker haze, its sheen where the lamp catches it */

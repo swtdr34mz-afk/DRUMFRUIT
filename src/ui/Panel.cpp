@@ -26,8 +26,14 @@ juce::Font font(float size, bool bold)
 
 namespace
 {
-const juce::Colour INK(0xff38393b);          /* the print */
-const juce::Colour INK_LIGHT(0xff6a6b6d);
+juce::Colour INK(0xff38393b);                /* the print (DARK: light on the graphite case) */
+juce::Colour INK_LIGHT(0xff6a6b6d);
+const juce::Colour RUBBER_INK(0xff38393b);   /* the legends on the light rubber keys (the same in either case) */
+void inkFor(bool dark)
+{
+    INK = dark ? juce::Colour(0xffd9d5cd) : juce::Colour(0xff38393b);
+    INK_LIGHT = dark ? juce::Colour(0xff8e8a84) : juce::Colour(0xff6a6b6d);
+}
 const juce::Colour BLUE(0xff3f8fd8);         /* the shift functions */
 const juce::Colour HEADER(0xffcfcdc7);       /* the grey bars over the instruments */
 const juce::Colour ORANGE(0xffee6a1f);
@@ -201,7 +207,7 @@ struct Panel::Btn : juce::Component
         juce::Colour ringColour = juce::Colours::transparentBlack)
         : label(std::move(l)), round(isRound), dark(isDark), w(bw), h(bh), seed(sd), ring(ringColour)
     {
-        textColour = dark ? juce::Colour(0xffe9e6df) : INK;
+        textColour = dark ? juce::Colour(0xffe9e6df) : RUBBER_INK;
         if (label.contains("\n")) {
             label2 = label.fromFirstOccurrenceOf("\n", false, false);
             label = label.upToFirstOccurrenceOf("\n", false, false);
@@ -1305,6 +1311,7 @@ void Panel::poll()
 /* ============================================================================ the printed panel === */
 void Panel::renderBackground(float sc)
 {
+    inkFor(darkPanel());
     /* where hands go: the knobs, the pads, the transport */
     std::vector<juce::Point<float>> hot;
     for (auto *k : knobs)
@@ -1414,18 +1421,19 @@ void Panel::renderBackground(float sc)
     text(g, "Repeat", 1042, 197, 7.5f, INK, true, 40);
     {
         auto strip = juce::Rectangle<float>(928, 207, 232, 52);
-        g.setColour(juce::Colour(0xffd9d7d1));
+        const bool dk = darkPanel();   /* (DARK: the strip a shade lighter than the graphite) */
+        g.setColour(dk ? juce::Colour(0xff2c2d30) : juce::Colour(0xffd9d7d1));
         g.fillRoundedRectangle(strip, 2.0f);
         g.setColour(juce::Colours::black.withAlpha(0.12f));
         g.drawRoundedRectangle(strip.translated(0.0f, -0.6f), 2.0f, 1.0f);
-        g.setColour(juce::Colours::white.withAlpha(0.5f));
+        g.setColour(juce::Colours::white.withAlpha(dk ? 0.08f : 0.5f));
         g.drawLine(strip.getX() + 2, strip.getBottom() + 0.5f, strip.getRight() - 2, strip.getBottom() + 0.5f, 0.8f);
         const char *RL[4] = {"1/4", "1/8", "1/16", "1/32"};
         for (int i = 0; i < 4; i++) {
             float cx = strip.getX() + 29.0f + (float)i * 58.0f;
-            text(g, RL[i], cx, 233, 10.0f, juce::Colour(0xffbab8b2), true, 50);
+            text(g, RL[i], cx, 233, 10.0f, dk ? juce::Colour(0xff6c6b68) : juce::Colour(0xffbab8b2), true, 50);
             if (i > 0) {
-                g.setColour(juce::Colour(0xffc8c6c0));
+                g.setColour(dk ? juce::Colour(0xff3a3b3e) : juce::Colour(0xffc8c6c0));
                 g.drawLine(strip.getX() + (float)i * 58.0f, strip.getY() + 6, strip.getX() + (float)i * 58.0f, strip.getBottom() - 6, 0.8f);
             }
         }
@@ -1616,7 +1624,7 @@ void Panel::renderBackground(float sc)
     }
     text(g, "swtdr34mz", 1218, 924, 8.5f, INK_LIGHT, true, 80);
     /* the print worn a little where hands go, then dust and scratches on the paint */
-    drawScratches(g, {30, 30, 1220, 860}, 26, 909u, true);
+    drawScratches(g, {30, 30, 1220, 860}, 26, 909u, !darkPanel());
     {
         /* fewer specks on the display's glass (they show more on black) */
         juce::Graphics::ScopedSaveState s(g);
@@ -1646,8 +1654,10 @@ void Panel::paint(juce::Graphics &g)
     if (lastDensity > 0.0f && std::fabs(density - lastDensity) > 0.001f)
         markMotion();
     lastDensity = density;
-    if (stale(bg, bgScale, density))
+    if (stale(bg, bgScale, density)) {
+        setDarkPanel(proc.darkCase.load());   /* (this instance's case, whatever another one shows) */
         renderBackground(bucket(density));
+    }
     g.drawImage(bg, getLocalBounds().toFloat());
 }
 
