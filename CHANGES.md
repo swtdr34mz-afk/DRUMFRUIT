@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.8.1
 - DARK key in the top bar: the case in graphite instead of its off-white paint - easier on the eyes in a dim studio. Kept with the project, and new instances start with the last choice
 
 ## 1.8.0
