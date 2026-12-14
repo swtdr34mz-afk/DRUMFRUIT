@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: a fast swipe on the phone remote could crash the DAW; a wrong key from one device no longer locks out your phone. <!-- no-announce -->
 
 ## 1.8.6
 - The STUDIO button is now SEQ (the step sequencer view); the plugin opens again in the view it was left in
