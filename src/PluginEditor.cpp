@@ -79,7 +79,7 @@ void Bar::paint(juce::Graphics &g)
         g.setFont(font(16.0f, true));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
                        : b == B_SAVE ? "SAVE" : b == B_OUTS ? (splitShown ? "OUTS: SPLIT" : "OUTS: MIX")
-                       : b == B_MIDI ? (gmShown ? "MIDI: GM" : "MIDI: CLASSIC") : b == B_STUDIO ? (studio ? "PANEL" : "STUDIO")
+                       : b == B_MIDI ? (gmShown ? "MIDI: GM" : "MIDI: CLASSIC") : b == B_STUDIO ? (studio ? "PANEL" : "SEQ")
                        : (proc.darkCase.load() ? "LIGHT" : "DARK");
         if (b == B_STUDIO)
             g.setColour(studio ? ORANGE_LED : juce::Colour(0xffe6e3dc));
@@ -188,7 +188,9 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
         studio.setVisible(bar.studio);
         panel.setVisible(!bar.studio);
         if (bar.studio) studio.grabKeyboardFocus();
+        proc.seqOpen = bar.studio;   /* it opens again where it was left */
     };
+    if (proc.seqOpen.load()) { bar.studio = true; bar.onStudio(); }
     if (std::getenv("DF_STUDIO") != nullptr) {   /* (the snapshot tool's: the STUDIO view, a step held) */
         bar.studio = true;
         bar.onStudio();

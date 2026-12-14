@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- The STUDIO button is now SEQ (the step sequencer view); the plugin opens again in the view it was left in
 
 ## 1.8.4
 - SWTD Link: in the D4WN DAW the step rack names its lanes after the ten instruments and locks their own knobs per lane; it plays them with the sequencer on Pads only <!-- no-announce -->
