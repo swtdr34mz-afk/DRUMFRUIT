@@ -66,6 +66,7 @@ public:
     enum Mode { M_SONG, M_BANK, M_PTRN, M_STEP, M_ACCNT };
     std::atomic<int> uiMode{M_STEP}, selInst{df::I_KICK}, tomType{0}, cymType{0}, page{0};
     std::atomic<float> uiScale{0.75f};
+    std::atomic<bool> seqOpen{false};              /* the SEQ view open (kept with the song) */
     std::atomic<bool> uiScaleSet{false};
     /* DARK: the case in graphite (kept with the project; set: chosen for this project, else the last choice anywhere) */
     std::atomic<bool> darkCase{false}, darkCaseSet{false};

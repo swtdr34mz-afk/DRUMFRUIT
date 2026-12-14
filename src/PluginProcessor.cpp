@@ -659,6 +659,7 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("outs", splitOuts.load() ? "SPLIT" : "MIX");
     xml->setAttribute("kitName", getProgramName(currentKit.load()));
     xml->setAttribute("uiScale", (double)uiScale.load());
+    xml->setAttribute("seq", seqOpen.load() ? 1 : 0);
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     if (darkCaseSet.load())
         xml->setAttribute("darkCase", darkCase.load());
@@ -673,6 +674,7 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
             vs.push_back(v);
         }
         swtd::link::write(*xml, vs);
+        swtd::link::seqView(*xml, "seq", "1");
         swtd::link::dawParam(*xml, "Sequencer Clock", 1.0f);
     }
     copyXmlToBinary(*xml, destData);
@@ -713,6 +715,7 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
     xml->removeAttribute("song");
     if (xml->hasAttribute("uiScale")) {
         uiScale = (float)xml->getDoubleAttribute("uiScale", 0.75);
+        seqOpen = xml->getBoolAttribute("seq", false);
         uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
     }
     if (xml->hasAttribute("darkCase")) {
