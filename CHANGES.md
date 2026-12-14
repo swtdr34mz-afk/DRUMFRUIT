@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.8.4
 - SWTD Link: in the D4WN DAW the step rack names its lanes after the ten instruments and locks their own knobs per lane; it plays them with the sequencer on Pads only <!-- no-announce -->
 
 ## 1.8.3
