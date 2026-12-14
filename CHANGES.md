@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- SWTD Link: in the D4WN DAW the step rack names its lanes after the ten instruments and locks their own knobs per lane; it plays them with the sequencer on Pads only
 
 ## 1.8.3
 - Fixed: old hover-tip texts could stay on screen over the panel after the tip faded out (Windows, e.g. Studio One) until the window was resized. <!-- no-announce -->

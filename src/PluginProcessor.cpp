@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
 #include "PluginProcessor.h"
+#include "SwtdLink.h"
 #include "PluginEditor.h"
 #include "Presets.h"
 #include "SwtdFolder.h"
@@ -661,6 +662,19 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     if (darkCaseSet.load())
         xml->setAttribute("darkCase", darkCase.load());
+    {                                            /* SWTD Link: D4WN reads the voices and their knobs from here */
+        static const char *const words[] = {"kick","sn1","sn2","tomh tom","toml tom","cym","cow","ch hat","oh hat","fm"};
+        std::vector<swtd::link::Voice> vs;
+        for (int i = 0; i < NINST; ++i) {
+            swtd::link::Voice v;
+            v.name = INST_NAME[i];
+            v.note = (gmMap.load() ? GM_NOTE : INST_NOTE)[i];
+            v.params = swtd::link::knobs(*this, juce::StringArray::fromTokens(words[i], " ", ""));
+            vs.push_back(v);
+        }
+        swtd::link::write(*xml, vs);
+        swtd::link::dawParam(*xml, "Sequencer Clock", 1.0f);
+    }
     copyXmlToBinary(*xml, destData);
 }
 
