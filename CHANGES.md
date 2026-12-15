@@ -7,6 +7,9 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- New: a small Ko-fi button beside the ? (and "Support me on Ko-fi" in its menu). <!-- no-announce -->
+- New: the Mac app has its own icon. <!-- no-announce -->
+- Fix: built with JUCE 8.0.15 (window under Wine). <!-- no-announce -->
 
 ## 1.9.0
 - New: SAMPLE, as in T000R!. The SAMPLE key in the SEQ view loads a sound file of yours (WAV, AIFF, FLAC, MP3, OGG) for the selected drum; it plays instead of the circuit. Its TUNE and DECAY knobs, level, accent, Color steps, distortion, VIBE and the own outputs work as before. Saved with the project and in your kits; a click on the key brings the analog circuit back.

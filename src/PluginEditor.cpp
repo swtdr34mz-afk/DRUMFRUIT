@@ -15,7 +15,7 @@ const juce::Colour ORANGE_LED(0xffff8a1f);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 420}, {542, 92}, {884, 144}, {1040, 122}, {724, 150}, {1168, 62}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 370}, {492, 92}, {834, 144}, {990, 122}, {674, 150}, {1118, 62}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -91,7 +91,7 @@ void Bar::paint(juce::Graphics &g)
     }
     g.setColour(ORANGE_LED);
     g.setFont(font(14.0f, true));
-    g.drawText("KIT", juce::Rectangle<float>(650, 0, 40, (float)H), juce::Justification::centredLeft);
+    g.drawText("KIT", juce::Rectangle<float>(600, 0, 40, (float)H), juce::Justification::centredLeft);
 }
 
 void Bar::kitMenu()
@@ -219,6 +219,7 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
     help.withManual(kManual, juce::String::fromUTF8("DRUMFRUIT INSECT"));
     addAndMakeVisible(help);
+    help.kofiNear(-1.5f, 0.0f);   /* Ko-fi between the last bar button and the ? */
     help.place(HELP_X, -HELP_Y, HELP_D);
     swtd::fitToScreen(*this);   /* never larger than the screen it opens on */
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
