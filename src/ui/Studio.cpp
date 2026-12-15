@@ -199,9 +199,15 @@ void Studio::paint(juce::Graphics &g)
         g.setColour(t == selT ? CY : TXT);
         g.setFont(font(17.0f, true));
         g.drawText(INST_SHORT[t], juce::Rectangle<float>(NAME_X, y + 5.0f, 70.0f, 24.0f), juce::Justification::centredLeft);
-        g.setColour(DIMT);
-        g.setFont(font(10.0f, false));
-        g.drawFittedText(juce::String::fromUTF8(INST_NAME[t]).toUpperCase(), juce::Rectangle<int>((int)NAME_X, (int)y + 28, 70, 16), juce::Justification::centredLeft, 1, 0.75f);
+        {   /* the SAMPLE key of the row: "+ SAMPLE", or the file's name lit (a click: load / back to the circuit) */
+            const auto sn = proc.sampleName(t);
+            auto kr = juce::Rectangle<float>(NAME_X - 2.0f, y + 29.0f, 68.0f, 17.0f);
+            g.setColour(sn.isEmpty() ? LINE : CY.withAlpha(0.85f));
+            g.fillRoundedRectangle(kr, 4.0f);
+            g.setColour(sn.isEmpty() ? TXT.withAlpha(0.8f) : juce::Colours::black);
+            g.setFont(font(10.5f, true));
+            g.drawFittedText(sn.isEmpty() ? juce::String("+ SAMPLE") : sn.toUpperCase(), kr.reduced(4.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
+        }
         {   /* the meter */
             const float lv = juce::jlimit(0.0f, 1.0f, proc.meter[t].load() * 1.4f);
             auto mr = juce::Rectangle<float>(METER_X, y + 8.0f, 6.0f, ROW - 16.0f);
@@ -416,6 +422,7 @@ Studio::Where Studio::at(juce::Point<float> q) const
     for (int t = 0; t < NINST; ++t) {
         const float y = TOP + (float)t * ROW;
         if (q.y < y || q.y >= y + ROW) continue;
+        if (q.x < METER_X && q.y >= y + 28.0f) return {H_SAMPLE, t, -1};   /* (the row's SAMPLE key) */
         if (q.x < METER_X) return {H_NAME, t, -1};
         if (q.x >= MUTE_X && q.x < MUTE_X + 26.0f) return {H_MUTE, t, -1};
         if (q.x >= SOLO_X && q.x < SOLO_X + 26.0f) return {H_SOLO, t, -1};
@@ -469,7 +476,7 @@ void Studio::mouseDown(const juce::MouseEvent &e)
     case H_FIELD: dragVal = (float)fieldGet(snap.s[lockT][lockS], drag.idx); break;
     case H_COPY: clip = snap; clipOk = true; break;
     case H_PASTE: if (clipOk) { const Pattern c = clip; edit([&](Pattern &pt) { pt = c; }); } break;
-    case H_SAMPLE: sampleMenu(juce::jlimit(0, NINST - 1, proc.selInst.load())); break;
+    case H_SAMPLE: sampleMenu(juce::jlimit(0, NINST - 1, drag.track >= 0 ? drag.track : proc.selInst.load())); break;
     case H_CLEAR:
         edit([&](Pattern &pt) { const auto nm = juce::String::fromUTF8(pt.name); pt.clear(); nm.copyToUTF8(pt.name, sizeof(pt.name)); });
         lockT = lockS = -1;
