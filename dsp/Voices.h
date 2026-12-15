@@ -5,12 +5,19 @@
  * are one voice, as on the Impact: a closed hat chokes the open one. Each voice has its own "component tolerance"
  * (a few tenths of a percent of tune and level, seeded) and a little drift from hit to hit, as analog drums do. */
 #pragma once
+#include <vector>
 #include <cstdint>
 #include "Dsp.h"
 #include "Params.h"
 
 namespace df
 {
+/* a sample of the user's for a drum (mono, at its own rate; SAMPLE) */
+struct SampleData {
+    std::vector<float> d;
+    float rate = 48000.0f;
+};
+
 struct Hit {
     float vel = 1.0f;     /* 0..1 */
     bool accent = false;

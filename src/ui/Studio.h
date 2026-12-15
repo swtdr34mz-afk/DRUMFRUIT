@@ -42,7 +42,9 @@ private:
     int lockT = -1, lockS = -1;   /* the held step: the strip and the fields write it */
     int laneK = 0;                /* the lane's knob, of the selected track */
     enum Hit { H_NONE, H_STEP, H_ACC, H_NAME, H_MUTE, H_SOLO, H_KNOB, H_MORE, H_PAGE, H_PADS, H_BANK, H_TILE, H_SWING,
-               H_LEN, H_LANE, H_LANE_NAME, H_FIELD, H_PAD, H_COPY, H_PASTE, H_CLEAR };
+               H_LEN, H_LANE, H_LANE_NAME, H_FIELD, H_PAD, H_COPY, H_PASTE, H_CLEAR, H_SAMPLE };
+    std::unique_ptr<juce::FileChooser> chooser;   /* (SAMPLE: the file dialog, asynchronous) */
+    void sampleMenu(int t);
     struct Where {
         Hit what = H_NONE;
         int track = -1, idx = -1;

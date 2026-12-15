@@ -7,6 +7,7 @@
 #pragma once
 #include <atomic>
 #include <vector>
+#include <cmath>
 #include "Voices.h"
 #include "Pattern.h"
 #include "Fx.h"
@@ -52,6 +53,16 @@ public:
     /* the step the sequencer is on (for the panel), -1 stopped; what each instrument sounds (0..1) */
     std::atomic<int> stepNow{-1};
     std::atomic<long long> stepCount{-1};
+    /* SAMPLE: a drum can play a sound file of the user's instead of its circuit (as in T000R!). The data is set from
+       the message thread and kept alive by its owner; nullptr: the circuit */
+    std::atomic<const SampleData *> samples[NINST] = {};
+    struct SamplePlay {
+        const SampleData *s = nullptr;
+        double pos = 0.0;
+        float t = 0.0f, vel = 0.0f, acc = 0.0f, fade = 1.0f;
+        bool on = false;
+    } splay[NINST];
+    float sampleTick(int inst);
     /* the separate outputs: a drum with one goes there (dry: before the distortion, VIBE and its send) and not into the
        main mix; nullptr: in the mix. sepAt: where process()'s first sample lands in them */
     float *sep[NINST] = {};
