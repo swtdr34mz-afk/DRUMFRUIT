@@ -169,6 +169,73 @@ void DrumfruitProcessor::setCurrentProgram(int index)
             params[p]->setValueNotifyingHost(kitLoaded[(size_t)p]);
             params[p]->endChangeGesture();
         }
+    /* a kit of the user's brings its samples along; the factory kits leave them where they are */
+    if (index >= NKITS)
+        for (int t = 0; t < NINST; ++t) {
+            const auto &path = userKits[(size_t)(index - NKITS)].samples[t];
+            if (path.isNotEmpty() && path != samplePath[t])
+                loadSample(t, juce::File(path));
+        }
+}
+
+/* ---------------------------------------------------------------------------- the samples */
+bool DrumfruitProcessor::loadSample(int t, const juce::File &f)
+{
+    if (t < 0 || t >= NINST)
+        return false;
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> r(f.existsAsFile() ? fm.createReaderFor(f) : nullptr);
+    if (r == nullptr || r->sampleRate <= 0.0 || r->lengthInSamples < 2) {
+        if (!f.existsAsFile() && f.getFullPathName().isNotEmpty()) {
+            samplePath[t] = f.getFullPathName();   /* (a project's sample that is gone: its path kept, the circuit plays) */
+            sampleMissing[t] = f.getFileName();
+            engine.samples[t].store(nullptr, std::memory_order_release);
+        }
+        return false;
+    }
+    /* mono, at most 30 seconds, its peak at -2 dB so every sample sits like the circuits */
+    const int n = (int)std::min<juce::int64>(r->lengthInSamples, (juce::int64)(r->sampleRate * 30.0));
+    juce::AudioBuffer<float> b((int)r->numChannels, n);
+    r->read(&b, 0, n, 0, true, true);
+    auto sd = std::make_shared<SampleData>();
+    sd->rate = (float)r->sampleRate;
+    sd->d.resize((size_t)n);
+    float peak = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        float x = 0.0f;
+        for (int c = 0; c < b.getNumChannels(); ++c)
+            x += b.getSample(c, i);
+        x /= (float)b.getNumChannels();
+        sd->d[(size_t)i] = x;
+        peak = std::max(peak, std::fabs(x));
+    }
+    if (peak > 1e-5f)
+        for (auto &x : sd->d)
+            x *= 0.8f / peak;
+    sampleStore.push_back(sd);
+    engine.samples[t].store(sd.get(), std::memory_order_release);
+    samplePath[t] = f.getFullPathName();
+    sampleMissing[t] = {};
+    return true;
+}
+
+void DrumfruitProcessor::clearSample(int t)
+{
+    if (t < 0 || t >= NINST)
+        return;
+    engine.samples[t].store(nullptr, std::memory_order_release);
+    samplePath[t] = {};
+    sampleMissing[t] = {};
+}
+
+juce::String DrumfruitProcessor::sampleName(int t) const
+{
+    if (t < 0 || t >= NINST || samplePath[t].isEmpty())
+        return {};
+    if (sampleMissing[t].isNotEmpty())
+        return "(missing) " + sampleMissing[t];
+    return juce::File(samplePath[t]).getFileNameWithoutExtension();
 }
 
 const juce::String DrumfruitProcessor::getProgramName(int index)
@@ -209,6 +276,8 @@ void DrumfruitProcessor::loadUserKits()
         k.v.resize((size_t)NPARAM);
         for (int p = 0; p < NPARAM; ++p)
             k.v[(size_t)p] = (float)juce::jlimit(0.0, 1.0, x->getDoubleAttribute(PARAMS[p].id, PARAMS[p].def));
+        for (int t = 0; t < NINST; ++t)
+            k.samples[t] = x->getStringAttribute(juce::String("sample_") + INST_SHORT[t]);
         userKits.push_back(std::move(k));
     }
 }
@@ -221,6 +290,9 @@ int DrumfruitProcessor::saveKit(const juce::String &name)
     for (int p = 0; p < NPARAM; ++p)
         if (isKitParam(p))
             x.setAttribute(PARAMS[p].id, (double)params[p]->getValue());
+    for (int t = 0; t < NINST; ++t)
+        if (samplePath[t].isNotEmpty())
+            x.setAttribute(juce::String("sample_") + INST_SHORT[t], samplePath[t]);
     auto dir = kitFolder();
     if (!dir.createDirectory())
         return -1;
@@ -396,6 +468,8 @@ bool DrumfruitProcessor::dragTake(swtd::drag::Take &t)
     for (int p = 0; p < NPARAM; ++p)
         e->setParam(p, params[p]->getValue());
     e->setParam(P_METRO_ON, 0.0f);
+    for (int i = 0; i < NINST; ++i)   /* (the drums on SAMPLE in the dragged file too) */
+        e->samples[i].store(engine.samples[i].load());
     e->patterns[pat] = pc;
     e->live.mute = silenced();
     t.bpm = bpm;
@@ -657,6 +731,9 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("kit", currentKit.load());
     xml->setAttribute("midiMap", gmMap.load() ? "GM" : "CLASSIC");
     xml->setAttribute("outs", splitOuts.load() ? "SPLIT" : "MIX");
+    for (int t = 0; t < NINST; ++t)
+        if (samplePath[t].isNotEmpty())
+            xml->setAttribute(juce::String("sample_") + INST_SHORT[t], samplePath[t]);
     xml->setAttribute("kitName", getProgramName(currentKit.load()));
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("seq", seqOpen.load() ? 1 : 0);
@@ -732,6 +809,14 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
     gmMap = xml->getStringAttribute("midiMap", "CLASSIC") == "GM";
     xml->removeAttribute("midiMap");
     splitOuts = xml->getStringAttribute("outs", "MIX") == "SPLIT";
+    for (int t = 0; t < NINST; ++t) {
+        juce::String key = juce::String("sample_") + INST_SHORT[t], path = xml->getStringAttribute(key);
+        xml->removeAttribute(key);
+        if (path.isEmpty())
+            clearSample(t);
+        else if (path != samplePath[t] || engine.samples[t].load() == nullptr)
+            loadSample(t, juce::File(path));
+    }
     xml->removeAttribute("outs");
     xml->removeAttribute("kit");
     xml->removeAttribute("kitName");

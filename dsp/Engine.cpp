@@ -34,6 +34,8 @@ void Engine::prepare(float sampleRate)
 /* every voice silent and as built (the same seeds: the same "components" each time) */
 void Engine::reset()
 {
+    for (auto &p : splay)
+        p.on = false;
     for (auto &v : lockNow)
         for (auto &k : v)
             k = 0;
@@ -147,6 +149,14 @@ void Engine::play(int inst, Hit h)
         lockNow[inst][k] = h.lk[k];
     if (inst == I_CH || inst == I_OH)
         lastHat = inst;
+    /* a drum on SAMPLE plays its file instead of its circuit (a closed hat still chokes the open one) */
+    if (const SampleData *sd = samples[inst].load(std::memory_order_acquire)) {
+        if (inst == I_CH && splay[I_OH].on)
+            splay[I_OH].fade = 0.995f;
+        auto &p = splay[inst];
+        p.s = sd, p.pos = 0.0, p.t = 0.0f, p.vel = h.vel, p.acc = h.accent ? 1.0f : 0.0f, p.fade = 1.0f, p.on = true;
+        return;
+    }
     float keep[NLOCK];
     lockOn(inst, keep);
     switch (inst) {
@@ -285,6 +295,48 @@ bool Engine::record(int inst, const Hit &h, double ppq, bool quantize)
     return true;
 }
 
+/* one sample of a drum's file: TUNE (its pitch knob, +-12 semitones; the FM drum's carrier) and DECAY (below the
+ * middle it shortens the sound) as on its circuit, the level knob, the accent */
+float Engine::sampleTick(int inst)
+{
+    static const int TUNE[NINST] = {P_KICK_PITCH, -1, -1, P_TOM_PITCH, P_TOM_PITCH, -1, -1, -1, -1, P_FM_CAR};
+    static const int DEC[NINST] = {P_KICK_DECAY, P_SN1_DECAY, P_SN2_DECAY, -1, -1, P_CYM_DECAY, -1, -1, P_OH_DECAY, P_FM_DECAY};
+    static const int LEV[NINST] = {P_KICK_LEVEL, P_SN1_LEVEL, P_SN2_LEVEL, P_TOM_LEVEL, P_TOM_LEVEL, P_CYM_LEVEL, P_COW_LEVEL,
+                                   P_CH_LEVEL, P_OH_LEVEL, P_FM_LEVEL};
+    auto &p = splay[inst];
+    const SampleData *s = p.s;
+    if (!p.on || s == nullptr || s->d.size() < 2) {
+        p.on = false;
+        return 0.0f;
+    }
+    const double len = (double)(s->d.size() - 1);
+    if (p.pos >= len || p.fade < 0.001f) {
+        p.on = false;
+        return 0.0f;
+    }
+    size_t i = (size_t)p.pos;
+    float fr = (float)(p.pos - (double)i);
+    float x = s->d[i] + (s->d[i + 1] - s->d[i]) * fr;
+    float kk = TUNE[inst] >= 0 ? std::exp2((lockedParam(inst, TUNE[inst]) - 0.5f) * 2.0f) : 1.0f;
+    p.pos += (double)(s->rate / sr * kk);
+    float amp = 1.0f;
+    if (DEC[inst] >= 0) {
+        float dk = std::min(1.0f, lockedParam(inst, DEC[inst]) * 2.0f);
+        if (dk < 1.0f) {
+            float end = std::max(0.01f, (float)(len / (double)s->rate) * dk);
+            if (p.t > end)
+                amp = std::exp(-(p.t - end) / 0.012f);
+        }
+    }
+    if (p.pos + 64.0 > len)   /* (the last few samples fade: no click where it ends) */
+        amp *= (float)std::max(0.0, (len - p.pos) / 64.0);
+    if (p.fade < 1.0f)
+        p.fade *= 0.995f, amp *= p.fade;
+    p.t += 1.0f / sr;
+    float lv = lockedParam(inst, LEV[inst]);
+    return x * amp * lv * lv * (0.55f + 0.45f * p.vel) * (1.0f + p.acc * 0.3f) * 1.1f;
+}
+
 void Engine::renderOne(float &outL, float &outR, int s)
 {
     float y[NINST];
@@ -308,6 +360,14 @@ void Engine::renderOne(float &outL, float &outR, int s)
     y[I_OH] = hats.open ? hy : 0.0f;
     DF_LOCKED(I_FM, y[I_FM] = fm.tick(par))
 #undef DF_LOCKED
+    for (int i = 0; i < NINST; ++i)   /* the drums on SAMPLE (their circuit is not hit; a hat's leaves its own alone) */
+        if (splay[i].on || samples[i].load(std::memory_order_relaxed) != nullptr) {
+            float sy = sampleTick(i);
+            if (i == I_CH || i == I_OH)
+                y[i] += sy;   /* (the other hat may be the circuit, still ringing) */
+            else
+                y[i] = sy;
+        }
     float sum = 0.0f, send = 0.0f;
     for (int i = 0; i < NINST; ++i) {
         /* each voice's VCA, a transistor stage: a touch of the second harmonic and soft peaks (more on loud hits) */

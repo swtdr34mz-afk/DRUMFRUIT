@@ -45,6 +45,7 @@ public:
     struct UserKit {
         juce::String name;
         std::vector<float> v;    /* every parameter's value (the ones not in a kit: unused) */
+        juce::String samples[df::NINST];   /* (a kit of the user's brings its samples along) */
     };
     std::vector<UserKit> userKits;
     static juce::File kitFolder();     /* Documents/DRUMFRUIT INSECT/Kits */
@@ -76,7 +77,13 @@ public:
     std::atomic<bool> gmMap{true};
     /* OUTS: MIX (every drum in the main mix, its own output a copy - hosts that switch the outputs on by themselves
        stay audible) or SPLIT (a drum on its own output leaves the main mix) */
-    std::atomic<bool> splitOuts{false};    /* MIDI notes: the General MIDI drum map, or the old one (36-45, Color 48-57) */
+    std::atomic<bool> splitOuts{false};
+    /* SAMPLE (as in T000R!): a drum plays a sound file of the user's instead of its circuit */
+    bool loadSample(int inst, const juce::File &f);
+    void clearSample(int inst);
+    juce::String sampleName(int inst) const;   /* empty: the circuit */
+    juce::String samplePath[df::NINST], sampleMissing[df::NINST];
+    std::vector<std::shared_ptr<df::SampleData>> sampleStore;   /* (kept alive: the audio thread may still read one) */    /* MIDI notes: the General MIDI drum map, or the old one (36-45, Color 48-57) */
     int noteOf(int inst, bool color) const
     {
         const int *plain = gmMap.load() ? df::GM_NOTE : df::INST_NOTE, *col = gmMap.load() ? df::GM_COLOR_NOTE : df::INST_COLOR_NOTE;

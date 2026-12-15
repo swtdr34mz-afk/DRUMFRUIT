@@ -48,7 +48,8 @@ juce::Rectangle<float> tileR(int i) { return {712.0f + (float)i * 34.0f, 10.0f, 
 const juce::Rectangle<float> SWING_R(1270.0f, 16.0f, 318.0f, 34.0f);
 const juce::Rectangle<float> LANE_NAME_R(NAME_X, LANE_Y, GRID_X - NAME_X - 10.0f, LANE_H);
 juce::Rectangle<float> laneCell(int i) { return {GRID_X + (float)i * CELL + 2.0f, LANE_Y, CELL - 4.0f, LANE_H}; }
-const juce::Rectangle<float> COPY_R(GRID_X, BOT_Y, 92.0f, 30.0f), PASTE_R(GRID_X + 100.0f, BOT_Y, 92.0f, 30.0f), CLEAR_R(GRID_X + 200.0f, BOT_Y, 92.0f, 30.0f);
+const juce::Rectangle<float> COPY_R(GRID_X, BOT_Y, 92.0f, 30.0f), PASTE_R(GRID_X + 100.0f, BOT_Y, 92.0f, 30.0f), CLEAR_R(GRID_X + 200.0f, BOT_Y, 92.0f, 30.0f),
+                            SAMPLE_R(GRID_X + 300.0f, BOT_Y, 190.0f, 30.0f);   /* SAMPLE: the selected drum plays a file of yours */
 juce::Rectangle<float> fieldR(int f) { return {KNOB_X + (float)f * 150.0f, RIGHT_Y + 26.0f, 142.0f, 38.0f}; }
 juce::Rectangle<float> padR(int t, float bottom)   /* the pads: two rows of five over the width, the kick bottom left */
 {
@@ -281,7 +282,8 @@ void Studio::paint(juce::Graphics &g)
         g.drawText(juce::String(t + 1) + "  " + INST_SHORT[t], r.reduced(12.0f), juce::Justification::topLeft);
         g.setColour(DIMT);
         g.setFont(font(11.0f, false));
-        g.drawText("higher = louder", r.reduced(12.0f), juce::Justification::bottomLeft);
+        const auto sn = proc.sampleName(t);   /* (a drum on SAMPLE: its file's name) */
+        g.drawText(sn.isEmpty() ? juce::String("higher = louder") : "SAMPLE: " + sn, r.reduced(12.0f), juce::Justification::bottomLeft);
     }
     {   /* the lock lane */
         const int lk = juce::jmin(laneK, nKnobs(selT) - 1), pi = LOCK_PARAM[selT][lk];
@@ -312,10 +314,15 @@ void Studio::paint(juce::Graphics &g)
         button(COPY_R, "COPY", false, 12.0f);
         button(PASTE_R, "PASTE", false, 12.0f);
         button(CLEAR_R, "CLEAR", false, 12.0f);
+        {
+            const int st = juce::jlimit(0, NINST - 1, proc.selInst.load());
+            const auto sn = proc.sampleName(st);
+            button(SAMPLE_R, sn.isEmpty() ? juce::String("SAMPLE ") + INST_SHORT[st] : juce::String(INST_SHORT[st]) + ": " + sn, sn.isNotEmpty(), 12.0f);
+        }
         g.setColour(DIMT);
         g.setFont(font(11.5f, true));
         g.drawFittedText("click a step: on / off   right click: hold it   ctrl: accent   shift: Color   alt-drag: micro",
-                         juce::Rectangle<float>(GRID_X + 310.0f, BOT_Y, 16 * CELL - 310.0f, 30.0f).toNearestInt(), juce::Justification::centredRight, 1, 0.8f);
+                         juce::Rectangle<float>(GRID_X + 500.0f, BOT_Y, 16 * CELL - 500.0f, 30.0f).toNearestInt(), juce::Justification::centredRight, 1, 0.8f);
     }
     g.setColour(DIMT);
     g.setFont(font(12.5f, true));
@@ -399,6 +406,7 @@ Studio::Where Studio::at(juce::Point<float> q) const
     if (COPY_R.contains(q)) return {H_COPY, -1, -1};
     if (PASTE_R.contains(q)) return {H_PASTE, -1, -1};
     if (CLEAR_R.contains(q)) return {H_CLEAR, -1, -1};
+    if (SAMPLE_R.contains(q)) return {H_SAMPLE, -1, -1};
     if (LANE_NAME_R.contains(q)) return {H_LANE_NAME, -1, -1};
     if (q.y >= LANE_Y && q.y < LANE_Y + LANE_H && q.x >= GRID_X && q.x < GRID_X + 16 * CELL) return {H_LANE, -1, (int)((q.x - GRID_X) / CELL)};
     if (lockS >= 0) for (int f = 0; f < 4; ++f) if (fieldR(f).contains(q)) return {H_FIELD, -1, f};
@@ -461,6 +469,7 @@ void Studio::mouseDown(const juce::MouseEvent &e)
     case H_FIELD: dragVal = (float)fieldGet(snap.s[lockT][lockS], drag.idx); break;
     case H_COPY: clip = snap; clipOk = true; break;
     case H_PASTE: if (clipOk) { const Pattern c = clip; edit([&](Pattern &pt) { pt = c; }); } break;
+    case H_SAMPLE: sampleMenu(juce::jlimit(0, NINST - 1, proc.selInst.load())); break;
     case H_CLEAR:
         edit([&](Pattern &pt) { const auto nm = juce::String::fromUTF8(pt.name); pt.clear(); nm.copyToUTF8(pt.name, sizeof(pt.name)); });
         lockT = lockS = -1;
@@ -610,3 +619,40 @@ bool Studio::keyPressed(const juce::KeyPress &k)
     return onKey ? onKey(k) : false;
 }
 } // namespace dfui
+
+/* SAMPLE: load a sound file of yours for a drum (WAV, AIFF, FLAC, MP3, OGG), or back to its circuit */
+void dfui::Studio::sampleMenu(int t)
+{
+    auto load = [this, t] {
+        chooser = std::make_unique<juce::FileChooser>(juce::String("A sample for ") + df::INST_SHORT[t],
+                                                      juce::File::getSpecialLocation(juce::File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+        juce::Component::SafePointer<dfui::Studio> self(this);
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [self, t](const juce::FileChooser &c) {
+            if (self == nullptr)
+                return;
+            auto f = c.getResult();
+            if (f.existsAsFile())
+                self->proc.loadSample(t, f);
+            self->repaint();
+        });
+    };
+    if (proc.sampleName(t).isEmpty()) {
+        load();
+        return;
+    }
+    juce::PopupMenu m;
+    m.addSectionHeader(juce::String(df::INST_SHORT[t]) + ": " + proc.sampleName(t));
+    m.addItem(1, "Load another sample ...");
+    m.addItem(2, "Back to the analog circuit");
+    juce::Component::SafePointer<dfui::Studio> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options(), [self, t, load](int r) {
+        if (self == nullptr)
+            return;
+        if (r == 1)
+            load();
+        else if (r == 2) {
+            self->proc.clearSample(t);
+            self->repaint();
+        }
+    });
+}

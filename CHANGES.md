@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+[minor]
+- New: SAMPLE, as in T000R!. The SAMPLE key in the SEQ view loads a sound file of yours (WAV, AIFF, FLAC, MP3, OGG) for the selected drum; it plays instead of the circuit. Its TUNE and DECAY knobs, level, accent, Color steps, distortion, VIBE and the own outputs work as before. Saved with the project and in your kits; a click on the key brings the analog circuit back.
 
 ## 1.8.7
 - Fix: a fast swipe on the phone remote could crash the DAW; a wrong key from one device no longer locks out your phone. <!-- no-announce -->

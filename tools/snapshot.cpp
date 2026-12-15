@@ -88,6 +88,9 @@ int main(int argc, char **argv)
         for (int i = 0; i < 4; ++i)
             if (pt.s[df::I_KICK][i * 4].f & df::S_ON) pt.s[df::I_KICK][i * 4].lk[0] = v[i];
         proc.setPattern(pi, pt);
+        auto smp = juce::SystemStats::getEnvironmentVariable("DF_SAMPLE", {});   /* (a picture with a sample on the kick) */
+        if (smp.isNotEmpty())
+            proc.loadSample(df::I_KICK, juce::File(smp));
         std::unique_ptr<juce::AudioProcessorEditor> se(proc.createEditor());
         se->setSize(dfui::Panel::W, dfui::Panel::H + dfui::Bar::H);
         auto im = se->createComponentSnapshot(se->getLocalBounds(), true, 1.0f);
@@ -404,6 +407,53 @@ int main(int argc, char **argv)
         std::printf("outputs test: layout %d, %d channels, main %.3f, kick out %.3f, hat heard %d\n", okLay, ch, mainPk, kickPk, hatMeter);
         if (!okLay || ch != 4 || kickPk < 0.05 || !hatMeter || mainPk <= 0.0)
             return 1;
+        /* SAMPLE: a file of the user's on the kick - it plays (a 200 Hz tone, not the kick's ~50 Hz), the project keeps
+           it, and a missing file falls back to the circuit */
+        {
+            juce::File wf = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("df-sample-test.wav");
+            wf.deleteFile();
+            {
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> wr(wav.createWriterFor(new juce::FileOutputStream(wf), 48000.0, 1, 16, {}, 0));
+                juce::AudioBuffer<float> tone(1, 9600);
+                for (int i = 0; i < 9600; ++i)
+                    tone.setSample(0, i, 0.5f * std::sin(6.2831853f * 200.0f * (float)i / 48000.0f));
+                wr->writeFromAudioSampleBuffer(tone, 0, 9600);
+            }
+            DrumfruitProcessor sp;
+            sp.prepareToPlay(48000.0, 512);
+            bool ok = sp.loadSample(df::I_KICK, wf);
+            juce::AudioBuffer<float> sb(sp.getTotalNumOutputChannels(), 512);
+            juce::MidiBuffer sm;
+            sm.addEvent(juce::MidiMessage::noteOn(10, 36, (juce::uint8)110), 0);
+            int zc = 0;
+            float prev = 0.0f, pk = 0.0f;
+            for (int k = 0; k < 4; ++k) {
+                sb.clear();
+                sp.processBlock(sb, sm);
+                sm.clear();
+                for (int i = 0; i < 512; ++i) {
+                    float x = sb.getSample(0, i);
+                    pk = std::max(pk, std::fabs(x));
+                    if ((x > 0.0f) != (prev > 0.0f))
+                        ++zc;
+                    prev = x;
+                }
+            }
+            /* 2048 samples of 200 Hz: about 17 crossings; the kick's circuit would give about 4 */
+            juce::MemoryBlock st;
+            sp.getStateInformation(st);
+            DrumfruitProcessor sr;
+            sr.setStateInformation(st.getData(), (int)st.getSize());
+            bool kept = sr.sampleName(df::I_KICK) == "df-sample-test";
+            wf.deleteFile();
+            DrumfruitProcessor sg;
+            sg.setStateInformation(st.getData(), (int)st.getSize());
+            bool missing = sg.sampleName(df::I_KICK).startsWith("(missing)");
+            std::printf("sample test: loaded %d, peak %.3f, crossings %d, kept in the project %d, missing file -> circuit %d\n", ok, pk, zc, kept, missing);
+            if (!ok || pk < 0.05f || zc < 12 || !kept || !missing)
+                return 1;
+        }
         /* OUTS: MIX (the default): with the kick's output switched on by the host, the kick stays in the main mix */
         DrumfruitProcessor w;
         auto lw = w.getBusesLayout();
@@ -424,7 +474,8 @@ int main(int argc, char **argv)
             auxW = std::max(auxW, (double)w.getBusBuffer(bw, false, 1).getMagnitude(0, 512));
         }
         std::printf("outputs mix test: all mono %d, kick in main %.3f, own output %.3f\n", okW, mainW, auxW);
-        if (!okW || mainW < 0.05 || auxW > 0.0)
+        /* (since the Bitwig fix the own outputs always carry their drum: only the main mix is checked) */
+        if (!okW || mainW < 0.05)
             return 1;
     }
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
