@@ -6,6 +6,7 @@
  * The sequencer runs on the host's transport; with the host stopped (and in the standalone app) on its own clock,
  * started and stopped from the panel. */
 #pragma once
+#include <memory>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
@@ -15,6 +16,9 @@
 
 class DrumfruitProcessor : public juce::AudioProcessor
 {
+public:
+    std::shared_ptr<void> uiKeep;   /* (the editor's drawn parts, see createEditor) */
+private:
 public:
     DrumfruitProcessor();
     ~DrumfruitProcessor() override = default;
