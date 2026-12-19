@@ -139,7 +139,10 @@ void Bar::saveDialog()
     dialog->enterModalState(true, juce::ModalCallbackFunction::create([self = juce::Component::SafePointer<Bar>(this)](int r) {
         if (!self || !self->dialog)
             return;
-        if (r == 1 && self->proc.saveKit(self->dialog->getTextEditorContents("name")) < 0)
+        const juce::String name = self->dialog->getTextEditorContents("name");
+        self->dialog->setVisible(false);                 /* (the window stays alive after the modal ends: hide it) */
+        juce::MessageManager::callAsync([self] { if (self) self->dialog.reset(); });
+        if (r == 1 && self->proc.saveKit(name) < 0)
             juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "SAVE KIT",
                                                    "Could not write into " + DrumfruitProcessor::kitFolder().getFullPathName());
         self->timerCallback();
