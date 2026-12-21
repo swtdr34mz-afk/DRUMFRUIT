@@ -42,7 +42,7 @@ private:
     int lockT = -1, lockS = -1;   /* the held step: the strip and the fields write it */
     int laneK = 0;                /* the lane's knob, of the selected track */
     enum Hit { H_NONE, H_STEP, H_ACC, H_NAME, H_MUTE, H_SOLO, H_KNOB, H_MORE, H_PAGE, H_PADS, H_BANK, H_TILE, H_SWING,
-               H_LEN, H_LANE, H_LANE_NAME, H_FIELD, H_PAD, H_COPY, H_PASTE, H_CLEAR, H_SAMPLE };
+               H_LEN, H_LANE, H_LANE_NAME, H_FIELD, H_PAD, H_COPY, H_PASTE, H_CLEAR, H_TEMPO, H_SAMPLE };
     std::unique_ptr<juce::FileChooser> chooser;   /* (SAMPLE: the file dialog, asynchronous) */
     void sampleMenu(int t);
     struct Where {
@@ -57,6 +57,7 @@ private:
     float dragStart = 0.0f, dragVal = 0.0f;
     int paintLast = -1;   /* step painting: the last step set, -1 = no paint */
     bool paintOn = false;
+    int insT = -1, insS = -1;   /* the step last set with a click: shown in the STEP panel (ESC: off) */
     bool moved = false;
     int shown() const;
     void edit(const std::function<void(df::Pattern &)> &f);
