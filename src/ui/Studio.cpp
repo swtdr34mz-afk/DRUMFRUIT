@@ -45,7 +45,7 @@ juce::Rectangle<float> moreR(int k) { return {KNOB_X + 86.0f + (float)k * KNOB_W
 juce::Rectangle<float> pageR(int p) { return {150.0f + (float)p * 58.0f, 16.0f, 52.0f, 34.0f}; }
 juce::Rectangle<float> bankR(int b) { return {512.0f + (float)b * 24.0f, 16.0f, 22.0f, 34.0f}; }
 juce::Rectangle<float> tileR(int i) { return {712.0f + (float)i * 34.0f, 10.0f, 31.0f, 46.0f}; }
-const juce::Rectangle<float> SWING_R(1270.0f, 16.0f, 318.0f, 34.0f);
+const juce::Rectangle<float> TEMPO_R(1270.0f, 16.0f, 96.0f, 34.0f), SWING_R(1372.0f, 16.0f, 216.0f, 34.0f);
 const juce::Rectangle<float> LANE_NAME_R(NAME_X, LANE_Y, GRID_X - NAME_X - 10.0f, LANE_H);
 juce::Rectangle<float> laneCell(int i) { return {GRID_X + (float)i * CELL + 2.0f, LANE_Y, CELL - 4.0f, LANE_H}; }
 const juce::Rectangle<float> COPY_R(GRID_X, BOT_Y, 92.0f, 30.0f), PASTE_R(GRID_X + 100.0f, BOT_Y, 92.0f, 30.0f), CLEAR_R(GRID_X + 200.0f, BOT_Y, 92.0f, 30.0f),
@@ -80,6 +80,8 @@ juce::String valueText(int p, float v)
     paramText(p, v, b, (int)sizeof(b));
     return juce::String::fromUTF8(b);
 }
+/* the SEQ view's type, a size up: readable at the default window size */
+juce::Font sfont(float size, bool bold = false) { return font(size * 1.18f, bold); }
 } // namespace
 
 Studio::Studio(DrumfruitProcessor &p) : proc(p)
@@ -163,11 +165,11 @@ void Studio::paint(juce::Graphics &g)
         g.setColour(on ? CY.withAlpha(0.25f) : (r.contains(mouse) ? LINE.brighter(0.12f) : LINE));
         g.fillRoundedRectangle(r, 4.0f);
         g.setColour(on ? CY : TXT);
-        g.setFont(font(fs, true));
+        g.setFont(sfont(fs, true));
         g.drawFittedText(s, r.toNearestInt(), juce::Justification::centred, 1, 0.75f);
     };
     g.setColour(DIMT);
-    g.setFont(font(15.0f, true));
+    g.setFont(sfont(15.0f, true));
     g.drawText("SEQ", juce::Rectangle<float>(NAME_X, 16.0f, 120.0f, 34.0f), juce::Justification::centredLeft);
     for (int pg = 0; pg < 4; ++pg) button(pageR(pg), juce::String(pg * 16 + 1) + "-" + juce::String(pg * 16 + 16), pg == page, 12.0f);
     const int cur = shown();
@@ -184,10 +186,15 @@ void Studio::paint(juce::Graphics &g)
             for (int s = 0; s < 16; ++s)
                 if ((pv[(size_t)t] >> s) & 1) g.fillRect(r.getX() + 2.0f + (float)s * 1.68f, r.getY() + 10.0f + (float)t * 3.4f, 1.3f, 2.4f);
         g.setColour(DIMT);
-        g.setFont(font(8.5f, true));
+        g.setFont(sfont(8.5f, true));
         g.drawText(juce::String(i + 1), r.withHeight(9.0f), juce::Justification::centred);
     }
     button(SWING_R, "SWING  " + juce::String((int)std::lround(swingOf(proc.param(P_SWING)->getValue()) * 100.0f)) + "%", false, 12.0f);
+    {   /* the tempo that runs (the host's while it plays): drag it, double click for 120 */
+        double b = proc.lastBpm.load();
+        if (b < 20.0 || b > 400.0) b = bpmOf(proc.param(P_TEMPO)->getValue());
+        button(TEMPO_R, juce::String(b, 1) + " BPM", drag.what == H_TEMPO, 12.0f);
+    }
 
     const uint32_t mutes = proc.muteMask.load(), solos = proc.soloMask.load();
     const int selT = proc.selInst.load();
@@ -197,7 +204,7 @@ void Studio::paint(juce::Graphics &g)
         g.setColour(t == selT ? ROWSEL : (t & 1 ? ROWALT : BG));
         g.fillRect(0.0f, y, SW, ROW);
         g.setColour(t == selT ? CY : TXT);
-        g.setFont(font(17.0f, true));
+        g.setFont(sfont(17.0f, true));
         g.drawText(INST_SHORT[t], juce::Rectangle<float>(NAME_X, y + 5.0f, 70.0f, 24.0f), juce::Justification::centredLeft);
         {   /* the SAMPLE key of the row: "+ SAMPLE", or the file's name lit (a click: load / back to the circuit) */
             const auto sn = proc.sampleName(t);
@@ -205,7 +212,7 @@ void Studio::paint(juce::Graphics &g)
             g.setColour(sn.isEmpty() ? LINE : CY.withAlpha(0.85f));
             g.fillRoundedRectangle(kr, 4.0f);
             g.setColour(sn.isEmpty() ? TXT.withAlpha(0.8f) : juce::Colours::black);
-            g.setFont(font(10.5f, true));
+            g.setFont(sfont(10.5f, true));
             g.drawFittedText(sn.isEmpty() ? juce::String("+ SAMPLE") : sn.toUpperCase(), kr.reduced(4.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
         }
         {   /* the meter */
@@ -220,7 +227,7 @@ void Studio::paint(juce::Graphics &g)
         auto mr = juce::Rectangle<float>(MUTE_X, y + 13.0f, 26.0f, 26.0f), sr = juce::Rectangle<float>(SOLO_X, y + 13.0f, 26.0f, 26.0f);
         g.setColour(muted ? juce::Colour(0xff5a2020) : LINE); g.fillRoundedRectangle(mr, 4.0f);
         g.setColour(solo ? juce::Colour(0xff5a5020) : LINE); g.fillRoundedRectangle(sr, 4.0f);
-        g.setFont(font(12.0f, true));
+        g.setFont(sfont(12.0f, true));
         g.setColour(muted ? juce::Colour(0xffff8080) : DIMT); g.drawText("M", mr, juce::Justification::centred);
         g.setColour(solo ? YEL : DIMT); g.drawText("S", sr, juce::Justification::centred);
         {
@@ -244,7 +251,7 @@ void Studio::paint(juce::Graphics &g)
                         g.setColour(juce::Colours::black.withAlpha(0.55f));
                         g.fillRect(tr.withTop(tr.getBottom() - 12.0f));
                         g.setColour(YEL);
-                        g.setFont(font(9.0f, true));
+                        g.setFont(sfont(9.0f, true));
                         g.drawFittedText("COLOR", tr.withTop(tr.getBottom() - 12.0f).toNearestInt(), juce::Justification::centred, 1, 0.6f);
                     }
                     if (st.rep > 1) {   /* the repeats: a mark each */
@@ -270,7 +277,7 @@ void Studio::paint(juce::Graphics &g)
             g.setColour(locked ? YEL.withAlpha(0.6f) : CY.withAlpha(0.5f));
             g.fillRoundedRectangle(r.withWidth(r.getWidth() * v), 3.0f);
             g.setColour(t == selT && k == laneK ? YEL : TXT);
-            g.setFont(font(11.5f, true));
+            g.setFont(sfont(11.5f, true));
             g.drawFittedText(LOCK_SHORT[t][k], r.toNearestInt().reduced(4, 0), juce::Justification::centredLeft, 1, 0.75f);
             g.setColour(TXT);
             g.drawFittedText(valueText(pi, v), r.reduced(4.0f, 0.0f).withTrimmedLeft(30.0f).toNearestInt(), juce::Justification::centredRight, 1, 0.7f);
@@ -284,10 +291,10 @@ void Studio::paint(juce::Graphics &g)
         g.setColour(CY.withAlpha(0.6f));
         g.drawRoundedRectangle(r, 8.0f, 1.5f);
         g.setColour(TXT);
-        g.setFont(font(22.0f, true));
+        g.setFont(sfont(22.0f, true));
         g.drawText(juce::String(t + 1) + "  " + INST_SHORT[t], r.reduced(12.0f), juce::Justification::topLeft);
         g.setColour(DIMT);
-        g.setFont(font(11.0f, false));
+        g.setFont(sfont(11.0f, false));
         const auto sn = proc.sampleName(t);   /* (a drum on SAMPLE: its file's name) */
         g.drawText(sn.isEmpty() ? juce::String("higher = louder") : "SAMPLE: " + sn, r.reduced(12.0f), juce::Justification::bottomLeft);
     }
@@ -296,7 +303,7 @@ void Studio::paint(juce::Graphics &g)
         g.setColour(LINE);
         g.fillRoundedRectangle(LANE_NAME_R, 4.0f);
         g.setColour(YEL);
-        g.setFont(font(12.0f, true));
+        g.setFont(sfont(12.0f, true));
         g.drawFittedText("LANE\n" + juce::String(INST_SHORT[selT]) + " " + LOCK_SHORT[selT][lk], LANE_NAME_R.toNearestInt().reduced(6, 4),
                          juce::Justification::centredLeft, 2, 0.8f);
         const float base = proc.param(pi)->getValue();
@@ -315,7 +322,7 @@ void Studio::paint(juce::Graphics &g)
     }
     {   /* below: the pattern */
         g.setColour(DIMT);
-        g.setFont(font(12.5f, true));
+        g.setFont(sfont(12.5f, true));
         g.drawText("PATTERN", juce::Rectangle<float>(NAME_X, BOT_Y, 140.0f, 30.0f), juce::Justification::centredLeft);
         button(COPY_R, "COPY", false, 12.0f);
         button(PASTE_R, "PASTE", false, 12.0f);
@@ -326,32 +333,33 @@ void Studio::paint(juce::Graphics &g)
             button(SAMPLE_R, sn.isEmpty() ? juce::String("SAMPLE ") + INST_SHORT[st] : juce::String(INST_SHORT[st]) + ": " + sn, sn.isNotEmpty(), 12.0f);
         }
         g.setColour(DIMT);
-        g.setFont(font(11.5f, true));
+        g.setFont(sfont(11.5f, true));
         g.drawFittedText("click a step: on / off   right click: hold it   ctrl: accent   shift: Color   alt-drag: micro",
                          juce::Rectangle<float>(GRID_X + 500.0f, BOT_Y, 16 * CELL - 500.0f, 30.0f).toNearestInt(), juce::Justification::centredRight, 1, 0.8f);
     }
     g.setColour(DIMT);
-    g.setFont(font(12.5f, true));
-    if (lockS >= 0) {   /* the inspector */
-        const Step &st = p.s[lockT][lockS];
-        g.drawText("STEP " + juce::String(lockS + 1) + "  " + INST_SHORT[lockT] + "   (drag a field up/down, ESC lets go)",
+    g.setFont(sfont(12.5f, true));
+    if (lockS >= 0 || insS >= 0) {   /* the STEP panel: the held step, else the one just set */
+        const int it = lockS >= 0 ? lockT : insT, is = lockS >= 0 ? lockS : insS;
+        const Step &st = p.s[it][is];
+        g.drawText("STEP " + juce::String(is + 1) + "  " + INST_SHORT[it] + (lockS >= 0 ? "   held: the strip locks it - drag a field, ESC lets go" : "   drag a field up/down - right click: hold it for locks - ESC"),
                    juce::Rectangle<float>(KNOB_X, RIGHT_Y, 600.0f, 20.0f), juce::Justification::centredLeft);
         for (int f = 0; f < 4; ++f) {
             auto r = fieldR(f);
             g.setColour(LINE);
             g.fillRoundedRectangle(r, 4.0f);
             g.setColour(DIMT);
-            g.setFont(font(10.0f, true));
+            g.setFont(sfont(10.0f, true));
             g.drawText(FIELD[f], r.reduced(6.0f, 3.0f), juce::Justification::topLeft);
             g.setColour(TXT);
-            g.setFont(font(15.0f, true));
+            g.setFont(sfont(15.0f, true));
             g.drawFittedText(fieldText(st, f), r.reduced(6, 3).toNearestInt(), juce::Justification::bottomRight, 1, 0.7f);
         }
         juce::String ls;
-        for (int k = 0; k < nKnobs(lockT); ++k)
-            if (st.lk[k]) ls << LOCK_SHORT[lockT][k] << " " << valueText(LOCK_PARAM[lockT][k], lockValue(st.lk[k])) << "   ";
+        for (int k = 0; k < nKnobs(it); ++k)
+            if (st.lk[k]) ls << LOCK_SHORT[it][k] << " " << valueText(LOCK_PARAM[it][k], lockValue(st.lk[k])) << "   ";
         g.setColour(YEL);
-        g.setFont(font(11.0f, true));
+        g.setFont(sfont(11.0f, true));
         g.drawFittedText(ls.isEmpty() ? juce::String("no locks: drag a knob of the strip") : "LOCKS  " + ls,
                          juce::Rectangle<int>((int)KNOB_X, (int)RIGHT_Y + 70, 600, 16), juce::Justification::centredLeft, 1, 0.7f);
     } else {
@@ -361,7 +369,7 @@ void Studio::paint(juce::Graphics &g)
     if (nKnobs(selT) > NSTRIP) {   /* MORE: the selected track's knobs past the strip */
         const int t = selT;
         g.setColour(DIMT);
-        g.setFont(font(12.5f, true));
+        g.setFont(sfont(12.5f, true));
         g.drawText("MORE " + juce::String(INST_SHORT[t]), juce::Rectangle<float>(KNOB_X, BOT_Y, 84.0f, 30.0f), juce::Justification::centredLeft);
         for (int k = NSTRIP; k < nKnobs(t); ++k) {
             auto r = moreR(k - NSTRIP);
@@ -372,7 +380,7 @@ void Studio::paint(juce::Graphics &g)
             g.setColour(locked ? YEL.withAlpha(0.6f) : CY.withAlpha(0.5f));
             g.fillRoundedRectangle(r.withWidth(r.getWidth() * v), 3.0f);
             g.setColour(k == laneK ? YEL : TXT);
-            g.setFont(font(11.5f, true));
+            g.setFont(sfont(11.5f, true));
             g.drawFittedText(LOCK_SHORT[t][k], r.toNearestInt().reduced(4, 0), juce::Justification::centredLeft, 1, 0.75f);
             g.setColour(TXT);
             g.drawFittedText(valueText(LOCK_PARAM[t][k], v), r.reduced(4.0f, 0.0f).withTrimmedLeft(30.0f).toNearestInt(), juce::Justification::centredRight, 1, 0.7f);
@@ -409,13 +417,14 @@ Studio::Where Studio::at(juce::Point<float> q) const
     for (int b = 0; b < NBANK; ++b) if (bankR(b).contains(q)) return {H_BANK, -1, b};
     for (int i = 0; i < 16; ++i) if (tileR(i).contains(q)) return {H_TILE, -1, i};
     if (SWING_R.contains(q)) return {H_SWING, -1, -1};
+    if (TEMPO_R.contains(q)) return {H_TEMPO, -1, -1};
     if (COPY_R.contains(q)) return {H_COPY, -1, -1};
     if (PASTE_R.contains(q)) return {H_PASTE, -1, -1};
     if (CLEAR_R.contains(q)) return {H_CLEAR, -1, -1};
     if (SAMPLE_R.contains(q)) return {H_SAMPLE, -1, -1};
     if (LANE_NAME_R.contains(q)) return {H_LANE_NAME, -1, -1};
     if (q.y >= LANE_Y && q.y < LANE_Y + LANE_H && q.x >= GRID_X && q.x < GRID_X + 16 * CELL) return {H_LANE, -1, (int)((q.x - GRID_X) / CELL)};
-    if (lockS >= 0) for (int f = 0; f < 4; ++f) if (fieldR(f).contains(q)) return {H_FIELD, -1, f};
+    if (lockS >= 0 || insS >= 0) for (int f = 0; f < 4; ++f) if (fieldR(f).contains(q)) return {H_FIELD, -1, f};
     const int selT = proc.selInst.load();
     for (int k = NSTRIP; k < nKnobs(selT); ++k) if (moreR(k - NSTRIP).contains(q)) return {H_MORE, selT, k};
     for (int t = 0; t < NINST; ++t) if (padR(t, (float)getHeight() / scale()).contains(q)) return {H_PAD, t, -1};
@@ -455,6 +464,10 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         break;
     }
     case H_SWING: dragVal = proc.param(P_SWING)->getValue(); proc.param(P_SWING)->beginChangeGesture(); break;
+    case H_TEMPO:
+        dragVal = proc.param(P_TEMPO)->getValue();
+        if (e.getNumberOfClicks() > 1) proc.param(P_TEMPO)->setValueNotifyingHost((120.0f - 30.0f) / 270.0f);
+        break;
     case H_NAME:
         if (e.mods.isPopupMenu()) trackMenu(t);
         else { proc.selInst.store(t); proc.pad(t, 0.85f, false, false); }
@@ -473,7 +486,7 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         proc.selInst.store(t);
         break;
     }
-    case H_FIELD: dragVal = (float)fieldGet(snap.s[lockT][lockS], drag.idx); break;
+    case H_FIELD: dragVal = (float)(lockS >= 0 ? fieldGet(snap.s[lockT][lockS], drag.idx) : fieldGet(snap.s[insT][insS], drag.idx)); break;
     case H_COPY: clip = snap; clipOk = true; break;
     case H_PASTE: if (clipOk) { const Pattern c = clip; edit([&](Pattern &pt) { pt = c; }); } break;
     case H_SAMPLE: sampleMenu(juce::jlimit(0, NINST - 1, drag.track >= 0 ? drag.track : proc.selInst.load())); break;
@@ -509,9 +522,11 @@ void Studio::mouseDown(const juce::MouseEvent &e)
             Step &st = pt.s[t][s];
             if (acc) { st.f |= S_ON; st.f = (uint8_t)(st.f ^ S_ACC); }
             else if (col) { st.f |= S_ON; st.f = (uint8_t)(st.f ^ S_COL); }
-            else if (st.f & S_ON) st = Step();   /* off: its locks with it */
+            else if (st.f & S_ON) st.f = (uint8_t)(st.f & ~S_ON);   /* off: its locks wait for it (CLEAR wipes them) */
             else st.f |= S_ON;
         });
+        if (snap.s[t][s].f & S_ON) { insT = t; insS = s; }
+        else if (insT == t && insS == s) insT = insS = -1;
         if (lockT == t && lockS == s && !(snap.s[t][s].f & S_ON)) lockT = lockS = -1;
         break;
     }
@@ -529,8 +544,12 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
     switch (drag.what) {
     case H_LANE: lanePaint(q, e.mods.isPopupMenu() || e.mods.isAltDown()); break;
     case H_SWING: proc.param(P_SWING)->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, dragVal + (q.x - downPos.x) / SWING_R.getWidth())); break;
+    case H_TEMPO:   /* up/down: 1 BPM every 3 pixels (Alt: a tenth) */
+        proc.param(P_TEMPO)->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, dragVal + (downPos.y - q.y) / 3.0f / 270.0f * (e.mods.isAltDown() ? 0.1f : 1.0f)));
+        break;
     case H_FIELD: {
-        const int f = drag.idx, ts = lockT, ss = lockS;
+        const int f = drag.idx, ts = lockS >= 0 ? lockT : insT, ss = lockS >= 0 ? lockS : insS;
+        if (ss < 0) break;
         const int v = (int)std::lround(dragVal + (dragStart - q.y) / (f == 3 ? 2.0f : 12.0f));
         edit([&](Pattern &pt) {
             Step &st = pt.s[ts][ss];
@@ -561,7 +580,7 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
                 for (int i = a; i <= b; ++i) {
                     Step &st = pt.s[t][i];
                     if (paintOn) st.f |= S_ON;
-                    else if (st.f & S_ON) st = Step();
+                    else if (st.f & S_ON) st.f = (uint8_t)(st.f & ~S_ON);
                 }
             });
             paintLast = to;
@@ -636,8 +655,8 @@ void Studio::trackMenu(int t)
 
 bool Studio::keyPressed(const juce::KeyPress &k)
 {
-    if (k == juce::KeyPress::escapeKey && lockS >= 0) {
-        lockT = lockS = -1;
+    if (k == juce::KeyPress::escapeKey && (lockS >= 0 || insS >= 0)) {
+        if (lockS >= 0) lockT = lockS = -1; else insT = insS = -1;
         repaint();
         return true;
     }

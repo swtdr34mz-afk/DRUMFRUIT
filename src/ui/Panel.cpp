@@ -776,7 +776,7 @@ void Panel::stepPressed(int i)
         } else if (st.f & S_ON) {
             /* a lit step: the first click chooses it (its repeats, its shift), the second clears it */
             if (selStep == s) {
-                st = Step();
+                st.f = (uint8_t)(st.f & ~S_ON);   /* off: its locks wait for it */
                 selStep = -1;
                 return;
             }
