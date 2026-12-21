@@ -55,6 +55,8 @@ private:
     Where drag;
     juce::Point<float> downPos;
     float dragStart = 0.0f, dragVal = 0.0f;
+    int paintLast = -1;   /* step painting: the last step set, -1 = no paint */
+    bool paintOn = false;
     bool moved = false;
     int shown() const;
     void edit(const std::function<void(df::Pattern &)> &f);

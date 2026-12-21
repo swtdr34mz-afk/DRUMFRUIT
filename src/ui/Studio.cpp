@@ -502,6 +502,9 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         }
         if (e.mods.isAltDown()) { dragStart = q.x; dragVal = snap.s[t][s].shift; break; }
         const bool acc = e.mods.isCommandDown() || e.mods.isCtrlDown(), col = e.mods.isShiftDown() && hasColor(t);
+        /* a plain click starts a paint: swiping sideways sets every step passed like this one became */
+        paintLast = (acc || col) ? -1 : s;
+        paintOn = !(snap.s[t][s].f & S_ON);
         edit([&](Pattern &pt) {
             Step &st = pt.s[t][s];
             if (acc) { st.f |= S_ON; st.f = (uint8_t)(st.f ^ S_ACC); }
@@ -549,7 +552,21 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
         knobSet(t, drag.idx, dragVal + (q.x - dragStart) / KNOB_W * (e.mods.isAltDown() ? 0.2f : 1.0f));
         break;
     case H_STEP: {
-        if (!e.mods.isAltDown()) break;
+        if (!e.mods.isAltDown()) {
+            if (paintLast < 0) break;
+            const int to = page * 16 + juce::jlimit(0, 15, (int)std::floor((q.x - GRID_X) / CELL));
+            if (to == paintLast) break;
+            const int a = juce::jmin(to, paintLast), b = juce::jmax(to, paintLast);   /* a fast swipe skips no step */
+            edit([&](Pattern &pt) {
+                for (int i = a; i <= b; ++i) {
+                    Step &st = pt.s[t][i];
+                    if (paintOn) st.f |= S_ON;
+                    else if (st.f & S_ON) st = Step();
+                }
+            });
+            paintLast = to;
+            break;
+        }
         const int s = page * 16 + drag.idx;
         const int m = juce::jlimit(-50, 50, (int)std::lround(dragVal + (q.x - dragStart) / CELL * 100.0f));
         edit([&](Pattern &pt) { pt.s[t][s].shift = (int8_t)m; });
@@ -562,6 +579,7 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
 
 void Studio::mouseUp(const juce::MouseEvent &)
 {
+    paintLast = -1;
     if (drag.what == H_SWING) proc.param(P_SWING)->endChangeGesture();
     if (drag.what == H_KNOB || drag.what == H_MORE) {
         const int t = drag.track, k = drag.idx, p = LOCK_PARAM[t][k];
