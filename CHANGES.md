@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 2.6
 - Fix: in SEQ, tempo and swing answer the right click with the DAW's menu (MIDI learn, automation), and every knob writes one clean automation move. <!-- no-announce -->
 - The window opens a little smaller the first time, so it fits into small screens and FL Studio's frame. <!-- no-announce -->
 
