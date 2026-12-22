@@ -560,6 +560,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     double bpm = bpmOf(params[P_TEMPO]->getValue());
     bool hostPlay = false;
     double hostPpq = 0.0;
+    bool hostTells = false;
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition()) {
             if (auto b = pos->getBpm())
@@ -567,7 +568,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
                     bpm = *b;                   /* (FREE and PADS: the panel's own tempo, as shown) */
             hostPlay = pos->getIsPlaying();
             if (auto q = pos->getPpqPosition())
-                hostPpq = *q;
+                hostPpq = *q, hostTells = true;
         }
     /* SYNC: the DAW's transport; FREE: only its own clock (PLAY); PADS: no sequencer at all */
     const int mode = seqMode();
@@ -575,16 +576,24 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
         hostPlay = false;
     if (mode == SM_PADS)
         internalPlay.store(false);
+    const double len = juce::jmax(0.0, bpm) / 60.0 / getSampleRate() * n;   /* this block, in beats */
     if (hostPlay) {
         t.playing = true;
-        t.ppq = hostPpq;
+        clock.block(hostTells, hostPpq, len, n / (0.05 * getSampleRate()));
+        if (clock.jumped)
+            engine.rebase(clock.lap);
+        t.ppq = clock.from;
+        t.end = clock.to;
         internalPlay.store(false);
     } else if (internalPlay.load()) {
         if (!engineWasInternal)
             internalPpq = 0.0;
         t.playing = true;
         t.ppq = internalPpq;
+        t.end = internalPpq + len;
     }
+    if (!hostPlay)
+        clock.stop();
     engineWasInternal = !hostPlay && internalPlay.load();
     t.bpm = bpm;
     lastBpm.store(bpm);
@@ -630,14 +639,22 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     }
     engine.sepAt = 0;
     engine.sepOnly = splitOuts.load();
-    const double spb = t.bpm / 60.0 / getSampleRate();
+    double spb = n > 0 && t.playing ? (t.end - t.ppq) / n : 0.0;
+    auto beatAt = [&](int i) { return i >= n ? t.end : t.ppq + i * spb; };      /* (every seam has one value) */
     const juce::SpinLock::ScopedTryLockType lock(patLock);
     if (!lock.isLocked()) {
-        /* the panel is writing a pattern this instant: this block plays nothing new from the sequencer */
-        Transport idle;
+        /* the panel is writing a pattern this instant: its steps come with the next block (none is
+           lost, and a song stays where it is) */
+        Transport idle = t;
+        idle.end = t.ppq;
+        if (std::isnan(late) && t.playing)
+            late = t.ppq;
         engine.sepAt = 0;
         engine.process(L, R, n, idle);
     } else {
+        if (t.playing && !clock.jumped && t.ppq >= late && t.ppq - late < 0.5 && n > 0)   /* (what the last block left) */
+            t.ppq = late, spb = (t.end - t.ppq) / n;
+        late = std::nan("");
         /* the pads (and their recording) under the lock: the panel may be copying the pattern */
         blockPpq = t.ppq;
         {
@@ -668,23 +685,25 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
             int pos = juce::jlimit(0, n, meta.samplePosition);
             if (pos > at) {
                 Transport seg = t;
-                seg.ppq = t.ppq + at * spb;
+                seg.ppq = beatAt(at);
+                seg.end = beatAt(pos);
                 engine.sepAt = at;
                 engine.process(L + at, R ? R + at : nullptr, pos - at, seg);
                 at = pos;
             }
-            blockPpq = t.ppq + at * spb;
+            blockPpq = beatAt(at);
             handleMidi(meta.getMessage());
         }
         if (at < n) {
             Transport seg = t;
-            seg.ppq = t.ppq + at * spb;
+            seg.ppq = beatAt(at);
+            seg.end = beatAt(n);
             engine.sepAt = at;
             engine.process(L + at, R ? R + at : nullptr, n - at, seg);
         }
     }
     if (t.playing && !hostPlay)
-        internalPpq += n * spb;
+        internalPpq = t.end;
     /* a drum's own output: its sound on both sides - never into a channel that is the main mix's memory */
     for (int i = 0; i < NINST; ++i)
         if (engine.sep[i] != nullptr) {

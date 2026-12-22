@@ -6,9 +6,34 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include "clocktest.h"
+
+/* the sequencer on a DAW's clock and on its own: every step once, a pattern change on its beat */
+static int clockTest()
+{
+    return clocktest::run([](int blk, bool chain) {
+        auto *p = new DrumfruitProcessor();
+        juce::ignoreUnused(chain);
+        p->setPlayConfigDetails(0, p->getTotalNumOutputChannels(), 48000.0, blk);
+        p->prepareToPlay(48000.0, blk);
+        df::Pattern a, b;
+        for (int s = 0; s < 16; s += chain ? 4 : 1) a.s[0][s].f = b.s[1][s].f = df::S_ON;
+        p->setPattern(0, a), p->setPattern(1, b);
+        if (chain) p->songClear(), p->songAppend(0), p->songAppend(1), p->uiMode.store(DrumfruitProcessor::M_SONG);
+        clocktest::Rig r;
+        r.p.reset(p);
+        r.fired = [p](int i) { return p->firedNum(i); };
+        r.play = [p] { p->setInternalPlay(true); };
+        r.tempo = [p] { return p->lastBpm.load(); };
+        return r;
+    }, true, true);
+}
+
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (std::getenv("SEQTEST") != nullptr)
+        return clockTest();
     juce::String out = argc > 1 ? argv[1] : "shot.png";
     float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
     DrumfruitProcessor proc;

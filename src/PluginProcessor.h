@@ -6,6 +6,7 @@
  * The sequencer runs on the host's transport; with the host stopped (and in the standalone app) on its own clock,
  * started and stopped from the panel. */
 #pragma once
+#include "HostClock.h"
 #include <memory>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
@@ -128,6 +129,8 @@ public:
     /* the phone remote (swtd-remote/): PLAY, the pattern, the repeats, the mutes and the mix from a phone on the Wi-Fi */
     swtd::remote::Remote remote{"DRUMFRUIT INSECT", juce::Colour(0xffff8a1f), this};
 
+    uint32_t firedNum(int i) const { return engine.fired[i].load(); }   /* (the clock's test) */
+
 private:
     void setupRemote();
     df::Engine engine;
@@ -137,6 +140,8 @@ private:
     juce::RangedAudioParameter *params[df::NPARAM] = {};
     std::atomic<bool> internalPlay{false};
     double internalPpq = 0.0;
+    double late = std::nan("");                  /* the panel was writing a pattern: the steps from here are still due */
+    HostClock clock;                             /* (the DAW's, without its rounding) */
     bool lastHostPlaying = false;
     bool engineWasInternal = false;
     std::vector<df::Pattern> saved = std::vector<df::Pattern>((size_t)df::NPATTERN);

@@ -6,6 +6,7 @@
  * buffer size. */
 #include <algorithm>
 #include "Engine.h"
+#include "../src/HostClock.h"
 #include "Presets.h"
 #include <cstdio>
 #include <cmath>
@@ -429,6 +430,43 @@ int main()
                 CHECK(fin, "%s locked at %g: not finite", INST_NAME[i], v);
             }
     }
+    /* THE CLOCK (src/HostClock.h) with the engine: a DAW's position as it is really told - rounded to ticks, jittering -
+     * and a one-bar loop going round inside a block: every step once, a song goes on */
+    for (int host = 0; host < 3; ++host)
+        for (int blk : {64, 441, 1024})
+            for (double bpm : {120.0, 133.7})
+                for (int mode = 0; mode < 2; ++mode) {
+                    auto ep = std::make_unique<Engine>();
+                    Engine &e = *ep;
+                    e.prepare(48000.0f);
+                    for (int p = 0; p < NPARAM; ++p)
+                        e.setParam(p, PARAMS[p].def);
+                    for (int s = 0; s < 16; s += mode ? 4 : 1)
+                        e.patterns[0].s[0][s].f = e.patterns[1].s[1][s].f = S_ON;
+                    e.live.songOn = mode == 1, e.live.songLen = 2;
+                    e.live.song[0] = 0, e.live.song[1] = 1;
+                    HostClock clk;
+                    std::vector<float> l((size_t)blk), r((size_t)blk);
+                    double at = 0.0, all = 0.0;
+                    uint32_t rnd = 1;
+                    const double len = bpm / 60.0 * blk / 48000.0;
+                    while (all < 63.6) {
+                        rnd = rnd * 1664525u + 1013904223u;
+                        const double told = host == 0 ? std::round(at * 960.0) / 960.0 : host == 1 ? std::max(0.0, at + ((rnd >> 8) / 16777216.0 - 0.5) * 0.002) : at;
+                        clk.block(true, told, len, blk / 2400.0);
+                        if (clk.jumped)
+                            e.rebase(clk.lap);
+                        Transport t;
+                        t.playing = true, t.bpm = bpm, t.ppq = clk.from, t.end = clk.to;
+                        e.process(l.data(), r.data(), blk, t);
+                        at += len, all += len;
+                        if (host == 2 && at >= 4.0 - 1e-9)
+                            at = std::max(0.0, at - 4.0);
+                    }
+                    const int a = (int)e.fired[0].load(), b = (int)e.fired[1].load(), want = (int)std::ceil(all / (mode ? 1.0 : 0.25) - 1e-9);
+                    CHECK(a + b == want, "clock: host %d block %d bpm %.1f mode %d: %d hits for %d", host, blk, bpm, mode, a + b, want);
+                    CHECK(!mode || std::abs(a - b) <= 4, "clock: host %d block %d bpm %.1f: the song plays %d of A, %d of B", host, blk, bpm, a, b);
+                }
     if (fails) { std::printf("%d failed\n", fails); return 1; }
     std::printf("all engine tests passed\n");
     return 0;
