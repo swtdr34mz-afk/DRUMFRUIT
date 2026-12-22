@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 2.5
 - Fix: with a DAW's clock every step now plays exactly once - at some buffer sizes and tempos steps came twice or not at all, also when the DAW loops. <!-- no-announce -->
 - Fix: SONG goes on while the DAW loops a bar - it got stuck on one pattern. <!-- no-announce -->
 - Fix: editing a pattern while it plays no longer swallows a step or restarts the song. <!-- no-announce -->
