@@ -32,6 +32,7 @@ struct Transport {
     bool playing = false;
     double ppq = 0.0;       /* the position, in quarter notes, at the block's first sample */
     double bpm = 120.0;
+    double end = std::nan("");   /* where the block ends (NaN: from the tempo): the next one starts exactly there */
 };
 
 class Engine
@@ -46,6 +47,8 @@ public:
 
     /* an instrument played now (MIDI, a pad); the hats: I_CH / I_OH */
     void play(int inst, Hit h);
+    /* the DAW went back a loop of so many beats (0: it jumped elsewhere): the song and a pattern change go on */
+    void rebase(double beats);
     /* render n samples (mono, into both channels when R is given) with the clock at t */
     void process(float *L, float *R, int n, const Transport &t);
 
@@ -69,6 +72,7 @@ public:
     int sepAt = 0;
     bool sepOnly = false;   /* a drum on its own output leaves the main mix (OUTS: SPLIT); off: it stays in it too */   /* the steps since the start: each track (polyrhythm) wraps it at its own length */
     std::atomic<float> meter[NINST] = {};
+    std::atomic<uint32_t> fired[NINST] = {};   /* the sequencer's hits on each instrument so far (for the clock's test) */
     int activePattern() const { return active; }
     Live live;
     /* a hit recorded into the playing pattern, at ppq (quantized to its step, or its timing kept as the step's
@@ -133,8 +137,13 @@ private:
     bool wasPlaying = false;
     Rng seqRng{0x51ED2701u};
 
-    void collect(const Pattern &pat, long long sFrom, long long sTo, double ppq0, double spb);
-    void sequence(long long sFrom, long long sTo, double ppq0, double spb);
+    /* the block: its first beat, beats a sample, samples; shift: the real clock minus the pattern's (the looper) */
+    struct Span {
+        double ppq0, spb, shift;
+        int n;
+    };
+    void collect(const Pattern &pat, double from, double to, const Span &b);
+    void sequence(double from, double to, const Span &b);
     bool loopActive = false;
     double loopStart = 0.0, lastSwitch = -1.0, posNow = 0.0, rollCtr = 0.0;
     uint32_t lastRoll = 0;

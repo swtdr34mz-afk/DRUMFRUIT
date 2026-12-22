@@ -197,9 +197,24 @@ inline int posMod(long long a, int m)
 }
 } // namespace
 
-void Engine::collect(const Pattern &pat, long long sFrom, long long sTo, double ppq0, double spb)
+/* (an event belongs to the stretch [from, to) it lies in; a block starts exactly where the last one ended: none twice,
+ * none lost at a block's edge) */
+static constexpr double EDGE = 1.0e-9;     /* (beats: rounding at an edge) */
+static bool lies(double tt, double from, double to) { return tt + EDGE >= from && tt + EDGE < to; }
+static int sampleOf(double beat, double ppq0, double spb, int n)
 {
-    const double from = ppq0 + sFrom * spb, to = ppq0 + sTo * spb;
+    return std::max(0, std::min(n - 1, (int)std::ceil((beat - ppq0) / spb - 1e-6)));
+}
+void Engine::rebase(double beats)
+{
+    if (beats > 0.0) {
+        lastSwitch -= beats;
+        loopStart -= beats;
+    } else
+        lastSwitch = -1.0e9;
+}
+void Engine::collect(const Pattern &pat, double from, double to, const Span &b0)
+{
     const double sb = DIV_BEATS[stepOf(P_DIV, par[P_DIV])];
     const float gSwing = swingOf(par[P_SWING]);
     const float gRnd = par[P_RANDOM];
@@ -235,9 +250,9 @@ void Engine::collect(const Pattern &pat, long long sFrom, long long sTo, double 
             for (int j = 0; j < r; ++j) {
                 double tt = base + j * sb / r;
                 /* its sample: the first one at or after its time; it belongs to the block that holds that sample */
-                long long at = (long long)std::ceil((tt - ppq0) / spb - 1e-6);
-                if (at < sFrom || at >= sTo || nev >= MAXEV)
+                if (!lies(tt, from, to) || nev >= MAXEV)
                     continue;
+                const int at = sampleOf(tt + b0.shift, b0.ppq0, b0.spb, b0.n);
                 Ev &e = ev[nev++];
                 e.at = (int)at;
                 e.inst = (uint8_t)tr;
@@ -253,7 +268,7 @@ void Engine::collect(const Pattern &pat, long long sFrom, long long sTo, double 
 
 /* a stretch of the block on the sequencer's clock (ppq0: its time at the block's first sample): the pattern playing,
  * and at its end the next one (the one chosen, or the song's next) */
-void Engine::sequence(long long sFrom, long long sTo, double ppq0, double spb)
+void Engine::sequence(double from, double to, const Span &b)
 {
     const double sb = DIV_BEATS[stepOf(P_DIV, par[P_DIV])];
     const Pattern &cur = patterns[active];
@@ -261,22 +276,21 @@ void Engine::sequence(long long sFrom, long long sTo, double ppq0, double spb)
     if (cur.poly)
         for (int i = 0; i < NINST; ++i)
             master = std::max(master, (int)cur.trackLen[i]);
-    const double mb = master * sb, from = ppq0 + (double)sFrom * spb;
-    const double B = std::ceil(from / mb - 1e-9) * mb;
-    const long long sB = (long long)std::ceil((B - ppq0) / spb - 1e-6);
+    const double mb = master * sb;
+    const double B = std::ceil((from - EDGE) / mb) * mb;      /* the pattern's next end */
     const bool song = live.songOn && live.songLen > 0;
     int want = song ? -1 : stepOf(P_PATTERN, par[P_PATTERN]);
-    if (sB >= sFrom && sB < sTo && std::fabs(B - lastSwitch) > 1e-9 && !loopActive && (song || want != active)) {
+    if (lies(B, from, to) && std::fabs(B - lastSwitch) > 1e-6 && !loopActive && (song || want != active)) {
         lastSwitch = B;
-        collect(cur, sFrom, sB, ppq0, spb);
+        collect(cur, from, B, b);
         if (song) {
             songPos = (songPos + 1) % live.songLen;
             active = dfClamp(live.song[songPos], 0, NPATTERN - 1);
         } else
             active = want;
-        collect(patterns[active], sB, sTo, ppq0, spb);
+        collect(patterns[active], B, to, b);
     } else
-        collect(cur, sFrom, sTo, ppq0, spb);
+        collect(cur, from, to, b);
 }
 
 bool Engine::record(int inst, const Hit &h, double ppq, bool quantize)
@@ -440,8 +454,8 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
     nev = 0;
     running = t.playing && t.bpm > 1.0;
     if (running) {
-        const double spb = t.bpm / 60.0 / sr;      /* quarter notes per sample */
-        const double ppq0 = t.ppq;
+        const double ppq0 = t.ppq, end = std::isnan(t.end) ? ppq0 + t.bpm / 60.0 / sr * n : t.end;
+        const double spb = std::max(1.0e-12, (end - ppq0) / std::max(1, n));      /* quarter notes per sample */
         const double sb = DIV_BEATS[stepOf(P_DIV, par[P_DIV])];
         const bool song = live.songOn && live.songLen > 0;
         int want = song ? live.song[dfClamp(songPos, 0, live.songLen - 1)] : stepOf(P_PATTERN, par[P_PATTERN]);
@@ -466,25 +480,26 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
             double d = std::fmod(p - loopStart, lb);
             return loopStart + (d < 0.0 ? d + lb : d);
         };
-        long long s = 0;
-        while (s < n) {
-            double v0 = virt(ppq0 + (double)s * spb);
-            long long e = n;
+        for (double at = ppq0; at < end;) {
+            double v0 = virt(at), left = end - at;
             if (loopActive) {
-                long long w = s + (long long)std::ceil((loopStart + lb - v0) / spb - 1e-6);
-                e = dfClamp(w, s + 1, (long long)n);
+                double turn = loopStart + lb - v0;
+                if (turn < 1.0e-9)
+                    v0 = loopStart, turn = lb;
+                left = std::min(left, turn);
             }
-            sequence(s, e, v0 - (double)s * spb, spb);
-            s = e;
+            sequence(v0, v0 + left, {ppq0, spb, at - v0, n});
+            const double next = at + left;
+            at = next > at && left < end - at ? next : end;
         }
         /* the roller: the rolled instruments on the strip's grid */
         if (live.roll) {
             const double rb = live.rollBeats;
-            long long q0 = (long long)std::floor(ppq0 / rb) - 1, q1 = (long long)std::floor((ppq0 + spb * n) / rb) + 1;
+            long long q0 = (long long)std::floor(ppq0 / rb) - 1, q1 = (long long)std::floor(end / rb) + 1;
             for (long long q = q0; q <= q1; ++q) {
-                long long at = (long long)std::ceil(((double)q * rb - ppq0) / spb - 1e-6);
-                if (at < 0 || at >= n)
+                if (!lies((double)q * rb, ppq0, end))
                     continue;
+                const int at = sampleOf((double)q * rb, ppq0, spb, n);
                 for (int i = 0; i < NINST && nev < MAXEV; ++i)
                     if ((live.roll >> i) & 1u) {
                         Ev &ev1 = ev[nev++];
@@ -499,11 +514,11 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
             }
         }
         if (par[P_METRO_ON] >= 0.5f) {
-            long long q0 = (long long)std::floor(ppq0) - 1, q1 = (long long)std::floor(ppq0 + spb * n) + 1;
+            long long q0 = (long long)std::floor(ppq0) - 1, q1 = (long long)std::floor(end) + 1;
             for (long long q = q0; q <= q1 && nev < MAXEV; ++q) {
-                long long at = (long long)std::ceil(((double)q - ppq0) / spb - 1e-6);
-                if (at < 0 || at >= n)
+                if (!lies((double)q, ppq0, end))
                     continue;
+                const int at = sampleOf((double)q, ppq0, spb, n);
                 Ev &e = ev[nev++];
                 e.at = (int)at;
                 e.inst = (uint8_t)(posMod(q, 4) == 0 ? 201 : 200);
@@ -560,6 +575,7 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
                 clickEnv.trigger(0.009f, sr, 1.0f, 0.0002f);
             } else {
                 play(ev[e].inst, ev[e].h);
+                fired[ev[e].inst].fetch_add(1);
                 if (log)
                     log->push_back({logPos + s, ev[e].inst, ev[e].h});
             }
