@@ -216,7 +216,7 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
     setResizeLimits((int)(W * 0.34), (int)(H * 0.34), (int)(W * fit), (int)(H * fit));
     if (auto *c = getConstrainer())
         c->setFixedAspectRatio(W / H);
-    double s = keptSet ? kept : winsize::last(fit);   /* (the first time: as large as fits - the print reads better) */
+    double s = keptSet ? kept : winsize::last(juce::jmin(1.0, fit * 0.72));   /* (the first time: at most 100 %, ~70 % of the screen - hosts add their own frame) */
     s = juce::jlimit(0.34, fit, s);
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));

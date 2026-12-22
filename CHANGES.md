@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: in SEQ, tempo and swing answer the right click with the DAW's menu (MIDI learn, automation), and every knob writes one clean automation move. <!-- no-announce -->
+- The window opens a little smaller the first time, so it fits into small screens and FL Studio's frame. <!-- no-announce -->
 
 ## 2.5
 - Fix: with a DAW's clock every step now plays exactly once - at some buffer sizes and tempos steps came twice or not at all, also when the DAW loops. <!-- no-announce -->

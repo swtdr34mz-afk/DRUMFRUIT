@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
+#include "../SwtdGesture.h"
 #include "Studio.h"
 #include "Panel.h"
 
@@ -451,21 +452,27 @@ void Studio::mouseDown(const juce::MouseEvent &e)
     dragStart = q.y;
     moved = false;
     const int t = drag.track;
+    if (e.mods.isPopupMenu() && (drag.what == H_TEMPO || drag.what == H_SWING)) {   /* the host's menu (MIDI learn) */
+        hostMenu(*this, drag.what == H_TEMPO ? proc.param(P_TEMPO) : proc.param(P_SWING));
+        drag = {};
+        return;
+    }
     switch (drag.what) {
     case H_PAGE: page = drag.idx; break;
     case H_BANK: bank = drag.idx; tick = 0; timerCallback(); break;
     case H_TILE: {
         auto *par = proc.param(P_PATTERN);
-        par->beginChangeGesture();
+        swtd::gestureBegin(par);
         par->setValueNotifyingHost(valueOf(P_PATTERN, bank * 16 + drag.idx));
-        par->endChangeGesture();
+        swtd::gestureEnd(par);
         lockT = lockS = -1;
         snap = proc.patternCopy(shown());
         break;
     }
-    case H_SWING: dragVal = proc.param(P_SWING)->getValue(); proc.param(P_SWING)->beginChangeGesture(); break;
+    case H_SWING: dragVal = proc.param(P_SWING)->getValue(); swtd::gestureBegin(proc.param(P_SWING)); break;
     case H_TEMPO:
         dragVal = proc.param(P_TEMPO)->getValue();
+        grip.take(proc.param(P_TEMPO));
         if (e.getNumberOfClicks() > 1) proc.param(P_TEMPO)->setValueNotifyingHost((120.0f - 30.0f) / 270.0f);
         break;
     case H_NAME:
@@ -500,7 +507,7 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         if (e.mods.isPopupMenu()) { laneK = k; proc.selInst.store(t); drag = {}; break; }   /* right click: into the lane */
         dragStart = q.x;
         dragVal = knobValue(t, k);
-        if (!(t == lockT && lockS >= 0)) proc.param(LOCK_PARAM[t][k])->beginChangeGesture();
+        if (!(t == lockT && lockS >= 0)) swtd::gestureBegin(proc.param(LOCK_PARAM[t][k]));
         break;
     }
     case H_STEP: {
@@ -598,13 +605,14 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
 
 void Studio::mouseUp(const juce::MouseEvent &)
 {
+    grip.letGo();
     paintLast = -1;
-    if (drag.what == H_SWING) proc.param(P_SWING)->endChangeGesture();
+    if (drag.what == H_SWING) swtd::gestureEnd(proc.param(P_SWING));
     if (drag.what == H_KNOB || drag.what == H_MORE) {
         const int t = drag.track, k = drag.idx, p = LOCK_PARAM[t][k];
         if (!moved && stepped(p))   /* a switch clicked: its next position */
             knobSet(t, k, valueOf(p, (stepOf(p, knobValue(t, k)) + 1) % PARAMS[p].steps));
-        if (!(t == lockT && lockS >= 0)) proc.param(p)->endChangeGesture();
+        if (!(t == lockT && lockS >= 0)) swtd::gestureEnd(proc.param(p));
     }
     drag = {};
     repaint();
@@ -620,9 +628,9 @@ void Studio::mouseDoubleClick(const juce::MouseEvent &e)
         edit([&](Pattern &pt) { pt.s[t][s].lk[k] = 0; });
     } else {
         auto *p = proc.param(LOCK_PARAM[t][k]);
-        p->beginChangeGesture();
+        swtd::gestureBegin(p);
         p->setValueNotifyingHost(PARAMS[LOCK_PARAM[t][k]].def);
-        p->endChangeGesture();
+        swtd::gestureEnd(p);
     }
 }
 

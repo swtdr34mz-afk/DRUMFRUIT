@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
+#include "../SwtdGesture.h"
 #include "Panel.h"
 #include "Render.h"
 #include "BinaryData.h"
@@ -578,9 +579,9 @@ int Panel::shownPattern() const
 void Panel::setPatternParam(int n)
 {
     auto *pp = proc.param(P_PATTERN);
-    pp->beginChangeGesture();
+    swtd::gestureBegin(pp);
     pp->setValueNotifyingHost(pp->convertTo0to1((float)juce::jlimit(0, NPATTERN - 1, n)));
-    pp->endChangeGesture();
+    swtd::gestureEnd(pp);
 }
 
 void Panel::editPattern(int index, const std::function<void(Pattern &)> &f)
@@ -602,9 +603,9 @@ void Panel::tap()
     if (taps.size() >= 3) {
         double bpm = 60000.0 * (double)(taps.size() - 1) / (taps.back() - taps.front());
         auto *pp = proc.param(P_TEMPO);
-        pp->beginChangeGesture();
+        swtd::gestureBegin(pp);
         pp->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, (float)((bpm - 30.0) / 270.0)));
-        pp->endChangeGesture();
+        swtd::gestureEnd(pp);
     }
 }
 
@@ -687,9 +688,9 @@ void Panel::stepPressed(int i)
         shiftHeld = false;
         auto *pp = proc.param(P_DIV);
         if (i < NDIV) {
-            pp->beginChangeGesture();
+            swtd::gestureBegin(pp);
             pp->setValueNotifyingHost((float)i / (float)(NDIV - 1));
-            pp->endChangeGesture();
+            swtd::gestureEnd(pp);
         } else if (i == 8)
             proc.rollerMode = !proc.rollerMode.load();
         else if (i == 13)
@@ -932,9 +933,9 @@ void Panel::build()
     auto blinkOn = [] { return (juce::Time::getMillisecondCounter() / 180) % 2 == 0; };
     auto toggleParam = [this](int p) {
         auto *pp = proc.param(p);
-        pp->beginChangeGesture();
+        swtd::gestureBegin(pp);
         pp->setValueNotifyingHost(pp->getValue() >= 0.5f ? 0.0f : 1.0f);
-        pp->endChangeGesture();
+        swtd::gestureEnd(pp);
     };
     /* the transport: REC (Shift + REC: unquantized), STOP, PLAY/PAUSE, SYNC (to the DAW's transport) */
     auto *rec = btn(287, 100, 56, 54, "");
@@ -1233,9 +1234,9 @@ void Panel::build()
     vibe->lit = [this] { return proc.param(P_VIBE)->getValue() >= 0.5f ? 0.9f : 0.0f; };
     vibe->onDown = [this] {
         auto *pp = proc.param(P_VIBE);
-        pp->beginChangeGesture();
+        swtd::gestureBegin(pp);
         pp->setValueNotifyingHost(pp->getValue() >= 0.5f ? 0.0f : 1.0f);
-        pp->endChangeGesture();
+        swtd::gestureEnd(pp);
     };
     vibeParts.push_back(knob(P_FILT_CUT, 252, 890, 34.0f));
     vibeParts.push_back(knob(P_FILT_RES, 318, 890, 28.0f));
@@ -1243,9 +1244,9 @@ void Panel::build()
     ft->onDown = [this] {
         auto *pp = proc.param(P_FILT_TYPE);
         int t = (stepOf(P_FILT_TYPE, pp->getValue()) + 1) % NFTYPE;
-        pp->beginChangeGesture();
+        swtd::gestureBegin(pp);
         pp->setValueNotifyingHost((float)t / (float)(NFTYPE - 1));
-        pp->endChangeGesture();
+        swtd::gestureEnd(pp);
     };
     vibeParts.push_back(ft);
     for (int i = 0; i < NFTYPE; i++) {

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (DRUMFRUIT INSECT) */
+#include "SwtdGesture.h"
 #include "PluginProcessor.h"
 #include "SwtdLink.h"
 #include "PluginEditor.h"
@@ -165,9 +166,9 @@ void DrumfruitProcessor::setCurrentProgram(int index)
     kitLoaded = kitOf(index);
     for (int p = 0; p < NPARAM; ++p)
         if (isKitParam(p)) {
-            params[p]->beginChangeGesture();
+            swtd::gestureBegin(params[p]);
             params[p]->setValueNotifyingHost(kitLoaded[(size_t)p]);
-            params[p]->endChangeGesture();
+            swtd::gestureEnd(params[p]);
         }
     /* a kit of the user's brings its samples along; the factory kits leave them where they are */
     if (index >= NKITS)
@@ -449,9 +450,9 @@ void DrumfruitProcessor::setPattern(int i, const Pattern &p)
 void DrumfruitProcessor::setSeqMode(int m)
 {
     auto *p = params[P_SEQ_MODE];
-    p->beginChangeGesture();
+    swtd::gestureBegin(p);
     p->setValueNotifyingHost((float)juce::jlimit(0, NSEQMODE - 1, m) / (float)(NSEQMODE - 1));
-    p->endChangeGesture();
+    swtd::gestureEnd(p);
 }
 
 bool DrumfruitProcessor::dragTake(swtd::drag::Take &t)
