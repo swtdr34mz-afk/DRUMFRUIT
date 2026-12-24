@@ -449,6 +449,45 @@ void Engine::renderOne(float &outL, float &outR, int s)
     outR = stage(r * gainSm);
 }
 
+/* the length a host shows a pattern with: until all its tracks are round, whole bars; 0: longer than 64 steps */
+int leadLength(const Pattern &p)
+{
+    int all = 16;
+    for (int t = 0; t < NINST; ++t)
+        all = swtd::leadRound(all, std::max(1, p.lengthOf(t)));
+    return all;
+}
+
+bool Engine::hostHit(int inst, int pattern, double beats)
+{
+    if (inst < 0 || inst >= NINST || pattern < 0 || pattern >= NPATTERN)
+        return false;
+    const Pattern &p = patterns[pattern];
+    const int len = std::max(1, p.lengthOf(inst)), all = std::max(16, leadLength(p));
+    const int at = grid.place(pattern, all, beats, [&](int k) { return (p.s[inst][k % len].f & S_ON) != 0; });
+    if (at < 0)
+        return false;
+    active = pattern;
+    const Step &st = p.s[inst][at % len];
+    const long k = swtd::LeadGrid::sixteenth(beats);
+    const float sw = p.trackSwing[inst] ? std::max(swingOf(par[P_SWING]), p.trackSwing[inst] / 100.0f) : swingOf(par[P_SWING]);
+    double base = (double)k * 0.25;
+    if (at & 1)
+        base += (sw - 0.5) * 2.0 * 0.25;
+    base += std::max(0, (int)st.shift) / 100.0 * 0.25;     /* (early is not possible: the host's note is the earliest moment) */
+    const int r = std::max(1, (int)st.rep);
+    for (int j = 0; j < r; ++j) {
+        Hit h;
+        h.vel = j ? 0.8f : 1.0f;
+        h.accent = (st.f & S_ACC) != 0 && j == 0;
+        h.color = (st.f & S_COL) != 0;
+        for (int q = 0; q < NLOCK; ++q)
+            h.lk[q] = st.lk[q];
+        due.push(base + j * 0.25 / r, inst, h);
+    }
+    return true;
+}
+
 void Engine::process(float *L, float *R, int n, const Transport &t)
 {
     nev = 0;
@@ -462,10 +501,11 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
         if (!wasPlaying) {
             /* the start: the chosen pattern (the song's first), at once */
             songPos = 0;
-            active = song ? live.song[0] : want;
+            if (!led)                /* (led: the first note has said which) */
+                active = song ? live.song[0] : want;
             loopActive = false;
             lastSwitch = std::floor(ppq0 / sb + 1e-9) * sb;
-        } else if (!song && !live.atEnd && want != active)
+        } else if (!led && !song && !live.atEnd && want != active)
             active = want;
         /* the looper: from the step it was touched on, its length over and over */
         if (live.loop && !loopActive) {
@@ -480,7 +520,12 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
             double d = std::fmod(p - loopStart, lb);
             return loopStart + (d < 0.0 ? d + lb : d);
         };
-        for (double at = ppq0; at < end;) {
+        if (led)
+            due.take(end, [&](double at, int inst, const Hit &h) {
+                if (nev < MAXEV && !((live.roll >> inst) & 1u))
+                    ev[nev++] = {sampleOf(std::max(at, ppq0), ppq0, spb, n), (uint8_t)inst, h};
+            });
+        for (double at = led ? end : ppq0; at < end;) {
             double v0 = virt(at), left = end - at;
             if (loopActive) {
                 double turn = loopStart + lb - v0;
@@ -527,6 +572,8 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
         }
         posNow = virt(ppq0);
         long long k = (long long)std::floor(posNow / sb + 1e-9);
+        if (led)                    /* (where the host has the pattern, also when its clip was moved) */
+            k = grid.pos(active, std::max(16, leadLength(patterns[active])), swtd::LeadGrid::sixteenth(ppq0));
         stepNow.store(posMod(k, std::max(1, (int)patterns[active].length)));
         stepCount.store(k);
     } else {
@@ -554,6 +601,8 @@ void Engine::process(float *L, float *R, int n, const Transport &t)
         }
     }
     lastRoll = live.roll;
+    if (!running || !led)
+        due.clear();
     wasPlaying = t.playing;
 
     /* the events in time order (few: an insertion sort) */

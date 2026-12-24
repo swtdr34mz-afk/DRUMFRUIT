@@ -4,6 +4,9 @@
 #include "SwtdHelp.h"
 
 static const swtd::TipText kTips[] = {
+    { "BAR UNDO", u8"One step back: steps, song and kit. Ctrl/Cmd + Z." },
+    { "BAR REDO", u8"And forward again. Ctrl/Cmd + Shift + Z, or Ctrl + Y." },
+    { "BAR DAWLESS DAW", u8"Who plays the pattern. DAWLESS: this machine. DAW: its sequencer is quiet and your DAW's notes play the drums. D4WN sets it by itself." },
     { "TRANSPORT TEMPO", u8"The red display." },
     { "TEMPO", u8"The red display." },
     { "TRANSPORT VALUE", u8"Turn Rate to change it." },

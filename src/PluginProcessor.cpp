@@ -162,6 +162,8 @@ void DrumfruitProcessor::setCurrentProgram(int index)
 {
     if (index < 0 || index >= getNumPrograms())
         return;
+    if (juce::MessageManager::existsAndIsCurrentThread() && index != currentKit.load())
+        beforeKit();
     currentKit = index;
     kitLoaded = kitOf(index);
     for (int p = 0; p < NPARAM; ++p)
@@ -357,6 +359,7 @@ void DrumfruitProcessor::setupRemote()
 
 void DrumfruitProcessor::songAppend(int pattern)
 {
+    beforeSong("SONG");
     const juce::SpinLock::ScopedLockType l(patLock);
     if ((int)song.size() < 16)
         song.push_back(juce::jlimit(0, NPATTERN - 1, pattern));
@@ -364,6 +367,7 @@ void DrumfruitProcessor::songAppend(int pattern)
 
 void DrumfruitProcessor::songClear()
 {
+    beforeSong("SONG");
     const juce::SpinLock::ScopedLockType l(patLock);
     song.clear();
 }
@@ -390,6 +394,7 @@ void DrumfruitProcessor::saveBank(int bank)
 
 void DrumfruitProcessor::revertPattern(int i)
 {
+    beforePattern(juce::jlimit(0, NPATTERN - 1, i), "REVERT");
     const juce::SpinLock::ScopedLockType l(patLock);
     i = juce::jlimit(0, NPATTERN - 1, i);
     engine.patterns[i] = saved[(size_t)i];
@@ -441,8 +446,64 @@ Pattern DrumfruitProcessor::patternCopy(int i) const
     return engine.patterns[juce::jlimit(0, NPATTERN - 1, i)];
 }
 
+void DrumfruitProcessor::beforePattern(int i, const char *what)
+{
+    history.before("pattern " + juce::String(i), what, [this, i]() -> swtd::History::Restore {
+        return [this, i, p = std::make_shared<Pattern>(patternCopy(i))] {
+            const juce::SpinLock::ScopedLockType l(patLock);
+            engine.patterns[juce::jlimit(0, NPATTERN - 1, i)] = *p;
+        };
+    });
+}
+
+void DrumfruitProcessor::beforeRecording()
+{
+    history.close();
+    history.before("recording", "RECORDING", [this]() -> swtd::History::Restore {
+        auto all = std::make_shared<std::vector<Pattern>>();
+        for (int i = 0; i < NPATTERN; ++i) all->push_back(patternCopy(i));
+        return [this, all] {
+            const juce::SpinLock::ScopedLockType l(patLock);
+            for (int i = 0; i < NPATTERN; ++i) engine.patterns[i] = (*all)[(size_t)i];
+        };
+    });
+    history.close();
+}
+
+void DrumfruitProcessor::beforeSong(const char *what)
+{
+    history.before("song", what, [this]() -> swtd::History::Restore {
+        return [this, s = songCopy()] { const juce::SpinLock::ScopedLockType l(patLock); song = s; };
+    });
+}
+
+void DrumfruitProcessor::beforeKit()
+{
+    history.before("kit", "KIT", [this]() -> swtd::History::Restore {
+        std::vector<float> v;
+        for (int p = 0; p < NPARAM; ++p) v.push_back(params[p]->getValue());
+        juce::StringArray smp;
+        for (auto &s : samplePath) smp.add(s);
+        return [this, v, smp, k = currentKit.load(), base = kitLoaded] {
+            currentKit = k;
+            kitLoaded = base;
+            for (int p = 0; p < NPARAM; ++p)
+                if (isKitParam(p) && params[p]->getValue() != v[(size_t)p]) {
+                    swtd::gestureBegin(params[p]);
+                    params[p]->setValueNotifyingHost(v[(size_t)p]);
+                    swtd::gestureEnd(params[p]);
+                }
+            for (int t = 0; t < NINST; ++t)
+                if (samplePath[t] != smp[t]) { if (smp[t].isEmpty()) clearSample(t); else loadSample(t, juce::File(smp[t])); }
+        };
+    });
+}
+
 void DrumfruitProcessor::setPattern(int i, const Pattern &p)
 {
+    i = juce::jlimit(0, NPATTERN - 1, i);
+    { const Pattern now = patternCopy(i); if (std::memcmp(&now, &p, sizeof(Pattern)) == 0) return; }
+    beforePattern(i, "STEPS");
     const juce::SpinLock::ScopedLockType l(patLock);
     engine.patterns[juce::jlimit(0, NPATTERN - 1, i)] = p;
 }
@@ -514,8 +575,103 @@ void DrumfruitProcessor::pad(int inst, float vel, bool accent, bool color)
     }
 }
 
-void DrumfruitProcessor::handleMidi(const juce::MidiMessage &m)
+/* SWTD Link, for a host that leads: every pattern in use (the first 16) and the song */
+void DrumfruitProcessor::writeLink(juce::XmlElement &xml) const
 {
+    using namespace swtd::link;
+    std::vector<swtd::link::Pattern> ps;
+    std::vector<Part> parts;
+    const auto sg = songCopy();
+    const bool songOn = uiMode.load() == M_SONG && !sg.empty();
+    const int cur = stepOf(P_PATTERN, params[P_PATTERN]->getValue());
+    auto fit = [this](int i) {
+        if (i >= 16) return 0;
+        const df::Pattern p = patternCopy(i);
+        for (int t = 0; t < NINST; ++t) if (p.trackRandom[t] > 0) return 0;
+        return leadLength(p);
+    };
+    /* (another step length or random hits: no grid of steps can show it, this machine plays itself) */
+    bool fits = DIV_BEATS[stepOf(P_DIV, params[P_DIV]->getValue())] == 0.25f && params[P_RANDOM]->getValue() <= 0.0f;
+    if (songOn)
+        for (int i : sg) {
+            const int len = i < 16 ? (int)patternCopy(i).length : 0;
+            fits = fits && fit(i) > 0 && len % 16 == 0;
+            Part q;
+            q.name = "A" + juce::String(i + 1); q.pattern = i; q.bars = juce::jmax(1, len / 16);
+            parts.push_back(q);
+        }
+    else
+        fits = fits && fit(cur) > 0;
+    if (!fits) { whole(xml, false); return; }
+    auto add = [&](int i) {
+        const df::Pattern p = patternCopy(i);
+        swtd::link::Pattern q;
+        q.n = i; q.length = leadLength(p);
+        q.name = juce::String(p.name).trim();
+        if (q.name.isEmpty()) q.name = "A" + juce::String(i + 1);
+        bool any = false;
+        for (int t = 0; t < NINST; ++t) {
+            Row w;
+            w.note = noteOf(t, false);
+            const int len = juce::jmax(1, p.lengthOf(t));
+            for (int s = 0; s < q.length; ++s) {
+                const auto f = p.s[t][s % len].f;
+                w.steps.push_back((f & S_ON) == 0 ? 0 : (f & S_ACC) ? 127 : 100);
+                w.chance.push_back(100);
+                any = any || (f & S_ON) != 0;
+            }
+            q.rows.push_back(w);
+        }
+        if (any || i == cur) ps.push_back(q);
+    };
+    if (cur < 16) add(cur);          /* first: without a song it is the one a host lays out */
+    for (int i = 0; i < 16; ++i)
+        if (i != cur && fit(i) > 0) add(i);
+    whole(xml, true, ps, parts);
+    if (auto *x = xml.getChildByName(tag.toString())) x->setAttribute("dawValue", LEAD_HOST);
+}
+
+/* SWTD Link: a voice of one of the patterns as the host has it now, or a pattern copied with everything in it (audio
+   thread, under the lock) */
+bool DrumfruitProcessor::hostMessage(const juce::MidiMessage &m)
+{
+    int pn = 0, note = 0, len = 0;
+    juce::uint8 vel[MAXSTEP], prob[MAXSTEP];
+    const int kind = swtd::link::readHost(m, pn, note, len, vel, prob, MAXSTEP);
+    if (kind == 0) return false;
+    if (kind == 3) { engine.patterns[note] = engine.patterns[pn]; return true; }
+    int t = -1;
+    for (int i = 0; i < NINST; ++i) if (noteOf(i, false) == note) t = i;
+    if (t < 0) return true;
+    df::Pattern &p = engine.patterns[pn];
+    int own = juce::jmax(1, p.lengthOf(t));
+    bool round = len == leadLength(p);
+    for (int i = own; i < len && round; ++i) round = vel[i] == vel[i % own];
+    if (!round) {                /* a step that does not go round: the whole pattern written out at the host's length */
+        for (int k = 0; k < NINST; ++k) {
+            const int l = juce::jmax(1, p.lengthOf(k));
+            for (int i = l; i < len; ++i) p.s[k][i] = p.s[k][i % l];
+        }
+        for (int k = 0; k < NINST; ++k) p.trackLen[k] = (uint8_t)len;
+        p.length = (uint8_t)len;
+        own = len;
+    }
+    for (int i = 0; i < own && i < len; ++i) {
+        auto &f = p.s[t][i].f;
+        if (vel[i] == 0) f &= (uint8_t)~S_ON;
+        else f = (uint8_t)((f & ~S_ACC) | S_ON | (vel[i] >= 114 ? S_ACC : 0));
+    }
+    return true;
+}
+
+void DrumfruitProcessor::handleMidi(const juce::MidiMessage &m, double beats)
+{
+    if (m.isSysEx()) { hostMessage(m); return; }
+    if (engine.led && m.isNoteOn()) {
+        for (int i = 0; i < NINST; ++i)
+            if (noteOf(i, false) == m.getNoteNumber() && engine.hostHit(i, m.getChannel() - 1, beats))
+                return;
+    }
     if (m.isController()) {
         /* CC 74: the filter's cutoff, around its knob (64: where the knob is); CC 121: back to the knob */
         if (m.getControllerNumber() == 74)
@@ -559,7 +715,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     /* the clock: the host's while it plays; else the panel's own (the host's tempo if it has one) */
     Transport t;
     double bpm = bpmOf(params[P_TEMPO]->getValue());
-    bool hostPlay = false;
+    bool hostPlay = false, daw = false;
     double hostPpq = 0.0;
     bool hostTells = false;
     if (auto *ph = getPlayHead())
@@ -568,6 +724,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
                 if (wrapperType != wrapperType_Standalone && seqMode() == SM_DAW)
                     bpm = *b;                   /* (FREE and PADS: the panel's own tempo, as shown) */
             hostPlay = pos->getIsPlaying();
+            daw = hostPlay && wrapperType != wrapperType_Standalone;
             if (auto q = pos->getPpqPosition())
                 hostPpq = *q, hostTells = true;
         }
@@ -575,7 +732,13 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     const int mode = seqMode();
     if (wrapperType == wrapperType_Standalone || mode != SM_DAW)
         hostPlay = false;
-    if (mode == SM_PADS)
+    const int who = lead.load();
+    engine.led = who == LEAD_HOST && daw;            /* (linked and the DAW stands: PLAY plays the own pattern, to try things) */
+    if (engine.led)
+        hostPlay = true;
+    else if (who == LEAD_NOTES)
+        hostPlay = false;
+    if ((mode == SM_PADS && !engine.led) || who == LEAD_NOTES)
         internalPlay.store(false);
     const double len = juce::jmax(0.0, bpm) / 60.0 / getSampleRate() * n;   /* this block, in beats */
     if (hostPlay) {
@@ -646,6 +809,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     if (!lock.isLocked()) {
         /* the panel is writing a pattern this instant: its steps come with the next block (none is
            lost, and a song stays where it is) */
+        waiting.keep(midi, n, t.ppq);
         Transport idle = t;
         idle.end = t.ppq;
         if (std::isnan(late) && t.playing)
@@ -681,6 +845,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
                 playPad(pads[(size_t)(b + i)]);
             padFifo.finishedRead(cnt + m2);
         }
+        waiting.give(t.bpm / 60.0 / getSampleRate(), [this](const juce::MidiMessage &m, double beats) { handleMidi(m, beats); });
         int at = 0;
         for (const auto meta : midi) {
             int pos = juce::jlimit(0, n, meta.samplePosition);
@@ -693,7 +858,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
                 at = pos;
             }
             blockPpq = beatAt(at);
-            handleMidi(meta.getMessage());
+            handleMidi(meta.getMessage(), beatAt(at));
         }
         if (at < n) {
             Transport seg = t;
@@ -756,6 +921,7 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
             xml->setAttribute(juce::String("sample_") + INST_SHORT[t], samplePath[t]);
     xml->setAttribute("kitName", getProgramName(currentKit.load()));
     xml->setAttribute("uiScale", (double)uiScale.load());
+    xml->setAttribute("daw", lead.load());
     xml->setAttribute("seq", seqOpen.load() ? 1 : 0);
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     if (darkCaseSet.load())
@@ -770,9 +936,9 @@ void DrumfruitProcessor::getStateInformation(juce::MemoryBlock &destData)
             v.params = swtd::link::knobs(*this, juce::StringArray::fromTokens(words[i], " ", ""));
             vs.push_back(v);
         }
-        swtd::link::write(*xml, vs);
+        swtd::link::write(*xml, vs, "daw");
         swtd::link::seqView(*xml, "seq", "1");
-        swtd::link::dawParam(*xml, "Sequencer Clock", 1.0f);
+        writeLink(*xml);
     }
     copyXmlToBinary(*xml, destData);
 }
@@ -810,6 +976,10 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
                 song.push_back(juce::jlimit(0, NPATTERN - 1, s.getIntValue()));
     }
     xml->removeAttribute("song");
+    lead = juce::jlimit(0, 2, xml->getIntAttribute("daw", 0));
+    xml->removeAttribute("daw");
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        history.clear();
     if (xml->hasAttribute("uiScale")) {
         uiScale = (float)xml->getDoubleAttribute("uiScale", 0.75);
         seqOpen = xml->getBoolAttribute("seq", false);

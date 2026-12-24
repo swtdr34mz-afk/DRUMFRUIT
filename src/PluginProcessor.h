@@ -14,6 +14,8 @@
 #include "Kits.h"
 #include "SwtdRemote.h"
 #include "SwtdDrag.h"
+#include "SwtdLink.h"
+#include "../common/SwtdUndo.h"
 
 class DrumfruitProcessor : public juce::AudioProcessor
 {
@@ -126,6 +128,17 @@ public:
     bool dragTake(swtd::drag::Take &t);
     std::atomic<double> lastBpm{120.0};
 
+    /* UNDO | REDO: every change of a pattern, the song or the kit (message thread) */
+    swtd::History history;
+    void beforePattern(int i, const char *what);
+    void beforeSong(const char *what);
+    void beforeRecording();     /* what gets played in, whatever pattern the song is on: one step back */
+    void beforeKit();
+    /* who plays the pattern: this machine (DAWLESS), the DAW by notes (the own sequencer quiet), or D4WN's BEAT, which
+       leads: it says when, this machine adds the steps' details (SWTD Link) */
+    enum Lead { LEAD_OWN, LEAD_NOTES, LEAD_HOST };
+    std::atomic<int> lead{LEAD_OWN};
+
     /* the phone remote (swtd-remote/): PLAY, the pattern, the repeats, the mutes and the mix from a phone on the Wi-Fi */
     swtd::remote::Remote remote{"DRUMFRUIT INSECT", juce::Colour(0xffff8a1f), this};
 
@@ -165,7 +178,10 @@ private:
     juce::AbstractFifo padFifo{64};
     std::array<PadHit, 64> pads;
 
-    void handleMidi(const juce::MidiMessage &m);
+    void handleMidi(const juce::MidiMessage &m, double beats);
+    bool hostMessage(const juce::MidiMessage &m);
+    void writeLink(juce::XmlElement &xml) const;
+    swtd::link::LateMidi waiting;                /* (notes that came while the panel was writing a pattern) */
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumfruitProcessor)
