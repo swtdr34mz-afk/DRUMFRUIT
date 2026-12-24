@@ -9,6 +9,7 @@
 #include "PluginProcessor.h"
 #include "ui/Panel.h"
 #include "ui/Studio.h"
+#include "../common/SwtdPicture.h"
 
 namespace dfui
 {
@@ -66,4 +67,5 @@ private:
     swtd::Tips tips { this, "drumfruit", kTips };
     swtd::ValueEntry values { this, tips };     /* Cmd/Ctrl-click a control: type its value */
     swtd::HelpButton help { "drumfruit" };
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
 };

@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->
 
 ## 2.6
 - Fix: in SEQ, tempo and swing answer the right click with the DAW's menu (MIDI learn, automation), and every knob writes one clean automation move. <!-- no-announce -->
