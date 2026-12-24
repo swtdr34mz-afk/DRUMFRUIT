@@ -59,4 +59,5 @@ struct Pattern {
      * '2'..'4' a hit repeated (a roll), '-' a hit shifted late (a quarter of a step) */
     void setTrack(int track, const char *txt);
 };
+int leadLength(const Pattern &p);   /* (Engine.cpp) how long a host shows it: all tracks round, whole bars; 0: too long */
 } // namespace df

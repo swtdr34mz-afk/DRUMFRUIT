@@ -15,7 +15,7 @@ const juce::Colour ORANGE_LED(0xffff8a1f);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 370}, {492, 92}, {834, 144}, {990, 122}, {674, 150}, {1118, 62}};
+    static const float X[NB][2] = {{14, 38}, {58, 38}, {104, 250}, {362, 74}, {872, 122}, {1002, 112}, {726, 138}, {1122, 58}, {448, 58}, {512, 58}, {582, 136}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -23,7 +23,9 @@ void Bar::timerCallback()
 {
     int n = proc.getCurrentProgram();
     auto t = juce::String(n + 1).paddedLeft('0', 2) + "  " + proc.getProgramName(n) + (proc.kitEdited() ? "  *" : "");
-    if (t != shown || gmShown != proc.gmMap.load() || splitShown != proc.splitOuts.load()) {
+    if (t != shown || gmShown != proc.gmMap.load() || splitShown != proc.splitOuts.load() || seenVersion != proc.history.version || seenLead != proc.lead.load()) {
+        seenVersion = proc.history.version;
+        seenLead = proc.lead.load();
         gmShown = proc.gmMap.load();
         splitShown = proc.splitOuts.load();
         shown = t;
@@ -68,6 +70,28 @@ void Bar::paint(juce::Graphics &g)
             g.drawText(juce::String::fromUTF8("\xe2\x96\xbe"), r.removeFromRight(28.0f), juce::Justification::centred);
             continue;
         }
+        if (b == B_LEAD) {   /* who plays the pattern: this machine (DAWLESS) or the DAW */
+            g.setColour(juce::Colour(0xff0b0b0c));
+            g.fillRoundedRectangle(r, 5.0f);
+            for (int k = 0; k < 2; ++k) {
+                auto h = (k == 0 ? r.withWidth(84.0f) : r.withTrimmedLeft(84.0f)).reduced(3.0f);
+                const bool on = (proc.lead.load() != DrumfruitProcessor::LEAD_OWN) == (k == 1);
+                if (on) {
+                    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff4c4e53), h.getX(), h.getY(), juce::Colour(0xff313337), h.getX(), h.getBottom(), false));
+                    g.fillRoundedRectangle(h, 4.0f);
+                }
+                const auto c = juce::Point<float>(h.getX() + 9.0f, h.getCentreY());
+                if (on) { g.setColour(ORANGE_LED.withAlpha(0.28f)); g.fillEllipse(c.x - 6.0f, c.y - 6.0f, 12.0f, 12.0f); }
+                g.setColour(on ? ORANGE_LED : juce::Colour(0xff2c2420));
+                g.fillEllipse(c.x - 3.5f, c.y - 3.5f, 7.0f, 7.0f);
+                g.setColour(on ? juce::Colour(0xffe6e3dc) : juce::Colour(0xff8e8b85));
+                g.setFont(font(12.5f, true));
+                g.drawFittedText(k == 0 ? "DAWLESS" : "DAW", h.withTrimmedLeft(16.0f).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+            }
+            g.setColour(juce::Colour(over ? 0xff5a5c60 : 0xff3a3b3e));
+            g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.2f);
+            continue;
+        }
         g.setGradientFill(juce::ColourGradient(juce::Colour(over ? 0xff4c4e53 : 0xff3c3e42), r.getX(), r.getY(),
                                                juce::Colour(over ? 0xff34363a : 0xff28292c), r.getX(), r.getBottom(), false));
         g.fillRoundedRectangle(r, 5.0f);
@@ -78,20 +102,19 @@ void Bar::paint(juce::Graphics &g)
         g.setColour(juce::Colour(0xffe6e3dc));
         g.setFont(font(16.0f, true));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
-                       : b == B_SAVE ? "SAVE" : b == B_OUTS ? (splitShown ? "OUTS: SPLIT" : "OUTS: MIX")
+                       : b == B_SAVE ? "SAVE" : b == B_UNDO ? "UNDO" : b == B_REDO ? "REDO" : b == B_OUTS ? (splitShown ? "OUTS: SPLIT" : "OUTS: MIX")
                        : b == B_MIDI ? (gmShown ? "MIDI: GM" : "MIDI: CLASSIC") : b == B_STUDIO ? (studio ? "PANEL" : "SEQ")
                        : (proc.darkCase.load() ? "LIGHT" : "DARK");
         if (b == B_STUDIO)
             g.setColour(studio ? ORANGE_LED : juce::Colour(0xffe6e3dc));
-        if (b == B_DARK)
+        if (b == B_DARK || b == B_UNDO || b == B_REDO)
             g.setFont(font(13.0f, true));
+        if ((b == B_UNDO && !proc.history.canUndo()) || (b == B_REDO && !proc.history.canRedo()))
+            g.setColour(juce::Colour(0xff77756f));
         if (b == B_MIDI || b == B_OUTS)
             g.setFont(font(14.0f, true));
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
-    g.setColour(ORANGE_LED);
-    g.setFont(font(14.0f, true));
-    g.drawText("KIT", juce::Rectangle<float>(600, 0, 40, (float)H), juce::Justification::centredLeft);
 }
 
 void Bar::kitMenu()
@@ -161,6 +184,9 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_NEXT: proc.setCurrentProgram((proc.getCurrentProgram() + 1) % n); break;
     case B_KIT: kitMenu(); break;
     case B_SAVE: saveDialog(); break;
+    case B_UNDO: proc.history.undo(); break;
+    case B_REDO: proc.history.redo(); break;
+    case B_LEAD: proc.lead = e.position.x < box(B_LEAD).getX() + 84.0f ? DrumfruitProcessor::LEAD_OWN : DrumfruitProcessor::LEAD_NOTES; break;
     case B_OUTS: proc.splitOuts = !proc.splitOuts.load(); timerCallback(); break;   /* own outputs: copies, or out of the mix */
     case B_MIDI: proc.gmMap = !proc.gmMap.load(); timerCallback(); break;   /* the notes: General MIDI or the old map */
     case B_STUDIO: studio = !studio; if (onStudio) onStudio(); break;
@@ -220,17 +246,23 @@ DrumfruitEditor::DrumfruitEditor(DrumfruitProcessor &p) : AudioProcessorEditor(p
     s = juce::jlimit(0.34, fit, s);
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
+    setWantsKeyboardFocus(true);
     help.withManual(kManual, juce::String::fromUTF8("DRUMFRUIT INSECT"));
     addAndMakeVisible(help);
     help.kofiNear(-1.5f, 0.0f);   /* Ko-fi between the last bar button and the ? */
     help.place(HELP_X, -HELP_Y, HELP_D);
     swtd::fitToScreen(*this);   /* never larger than the screen it opens on */
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
-        juce::ignoreUnused(c, pt);
         swtd::Found f;
+        if (&c == &bar) { f.label = bar.tipAt(pt); return f; }
         juce::String l; f.param = dfui::Panel::tipParam(c, l); f.label = l;
         return f;
     });
+}
+
+juce::String dfui::Bar::tipAt(juce::Point<int> pt) const
+{
+    return box(B_UNDO).contains(pt.toFloat()) ? "BAR UNDO" : box(B_REDO).contains(pt.toFloat()) ? "BAR REDO" : box(B_LEAD).contains(pt.toFloat()) ? "BAR DAWLESS DAW" : "";
 }
 
 void DrumfruitEditor::resized()
