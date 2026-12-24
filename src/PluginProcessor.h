@@ -14,6 +14,7 @@
 #include "Kits.h"
 #include "SwtdRemote.h"
 #include "SwtdDrag.h"
+#include "SwtdLink.h"
 #include "../common/SwtdUndo.h"
 
 class DrumfruitProcessor : public juce::AudioProcessor
@@ -180,7 +181,7 @@ private:
     void handleMidi(const juce::MidiMessage &m, double beats);
     bool hostMessage(const juce::MidiMessage &m);
     void writeLink(juce::XmlElement &xml) const;
-    juce::MidiBuffer waiting;                    /* (notes that came while the panel was writing a pattern) */
+    swtd::link::LateMidi waiting;                /* (notes that came while the panel was writing a pattern) */
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumfruitProcessor)

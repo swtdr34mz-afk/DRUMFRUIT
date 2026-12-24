@@ -809,7 +809,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
     if (!lock.isLocked()) {
         /* the panel is writing a pattern this instant: its steps come with the next block (none is
            lost, and a song stays where it is) */
-        waiting.addEvents(midi, 0, n, 0);
+        waiting.keep(midi, n, t.ppq);
         Transport idle = t;
         idle.end = t.ppq;
         if (std::isnan(late) && t.playing)
@@ -845,9 +845,7 @@ void DrumfruitProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
                 playPad(pads[(size_t)(b + i)]);
             padFifo.finishedRead(cnt + m2);
         }
-        for (const auto meta : waiting)
-            handleMidi(meta.getMessage(), beatAt(0));
-        waiting.clear();
+        waiting.give(t.bpm / 60.0 / getSampleRate(), [this](const juce::MidiMessage &m, double beats) { handleMidi(m, beats); });
         int at = 0;
         for (const auto meta : midi) {
             int pos = juce::jlimit(0, n, meta.samplePosition);
