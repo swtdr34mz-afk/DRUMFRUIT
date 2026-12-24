@@ -346,6 +346,7 @@ struct Panel::Led : juce::Component
     std::function<juce::Colour()> colourFn;
     bool state = false;
     Led(float cx, float cy, juce::Colour c) : colour(c) { setBounds((int)(cx - 9), (int)(cy - 9), 18, 18); }
+    bool hitTest(int, int y) override { return y >= 2 && y < 16; }     /* (stacked ones, 14 apart: no click area on the neighbour's) */
     void paint(juce::Graphics &g) override
     {
         auto c = getLocalBounds().toFloat().getCentre();
