@@ -9,6 +9,12 @@ Discord post follow.
 ## Unreleased
 - Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->
 
+## 2.7
+- UNDO and REDO in the top bar, for steps, song and kit (Ctrl/Cmd + Z, with Shift to go forward). <!-- no-announce -->
+- DAWLESS | DAW in the top bar: who plays the pattern, this machine or your DAW's notes. <!-- no-announce -->
+- In D4WN, BEAT shows the pattern and plays your song: the machine adds its accents, Color, repeats, locks, shift and swing. <!-- no-announce -->
+- Fix: a note that came while the panel was writing a pattern is played, not lost. <!-- no-announce -->
+
 ## 2.6
 - Fix: in SEQ, tempo and swing answer the right click with the DAW's menu (MIDI learn, automation), and every knob writes one clean automation move. <!-- no-announce -->
 - The window opens a little smaller the first time, so it fits into small screens and FL Studio's frame. <!-- no-announce -->

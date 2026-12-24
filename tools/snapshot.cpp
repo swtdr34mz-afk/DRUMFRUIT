@@ -7,6 +7,7 @@
 #include "PluginEditor.h"
 
 #include "clocktest.h"
+#include "../common/tools/link_test.h"
 
 /* the sequencer on a DAW's clock and on its own: every step once, a pattern change on its beat */
 static int clockTest()
@@ -29,11 +30,51 @@ static int clockTest()
     }, true, true);
 }
 
+/* SWTD Link: led by a host = alone; and UNDO | REDO */
+static int linkTest()
+{
+    auto make = [](int blk) -> std::unique_ptr<juce::AudioProcessor> {
+        auto p = std::make_unique<DrumfruitProcessor>();
+        p->setPlayConfigDetails(0, p->getTotalNumOutputChannels(), 48000.0, blk);
+        p->prepareToPlay(48000.0, blk);
+        p->param(df::P_RANDOM)->setValueNotifyingHost(0.0f);
+        p->param(df::P_PATTERN)->setValueNotifyingHost(0.0f);
+        df::Pattern a;
+        for (int s = 0; s < 16; s += 4) a.s[0][s].f = df::S_ON;
+        a.s[0][10].f = df::S_ON; a.s[0][10].rep = 3;
+        for (int s = 1; s < 16; s += 2) a.s[8][s].f = df::S_ON | (s % 4 == 3 ? df::S_ACC : 0);
+        a.trackSwing[8] = 62;
+        a.s[1][4].f = df::S_ON | df::S_COL; a.s[1][12].f = df::S_ON; a.s[1][12].shift = 30; a.s[1][12].lk[0] = 200;
+        a.poly = true; a.trackLen[5] = 12; a.s[5][3].f = df::S_ON;
+        p->setPattern(0, a);
+        return p;
+    };
+    linktest::Machine m{make, [](juce::AudioProcessor &p, int i) { return static_cast<DrumfruitProcessor &>(p).firedNum(i); }, df::NINST, "2"};
+    int fails = linktest::run(m);
+    auto ap = make(512);
+    auto &p = static_cast<DrumfruitProcessor &>(*ap);
+    p.history.clear();
+    auto on = [&](int s) { return (p.patternCopy(2).s[0][s].f & df::S_ON) != 0; };
+    auto set = [&](int s) { auto x = p.patternCopy(2); x.s[0][s].f ^= df::S_ON; p.setPattern(2, x); p.history.close(); };
+    const bool a5 = on(5), a6 = on(6);
+    set(5); set(6);
+    bool ok = on(5) != a5 && on(6) != a6;
+    p.history.undo(); ok = ok && on(5) != a5 && on(6) == a6;
+    p.history.undo(); ok = ok && on(5) == a5 && !p.history.canUndo();
+    p.history.redo(); p.history.redo(); ok = ok && on(5) != a5 && on(6) != a6 && !p.history.canRedo();
+    p.history.undo(); set(7); ok = ok && !p.history.canRedo();
+    const int kit = p.getCurrentProgram(); std::vector<float> v0; for (int i = 0; i < df::NPARAM; ++i) v0.push_back(p.param(i)->getValue());
+    p.setCurrentProgram((kit + 1) % p.getNumPrograms()); p.history.undo();
+    bool kits = p.getCurrentProgram() == kit; for (int i = 0; i < df::NPARAM; ++i) kits = kits && std::fabs(p.param(i)->getValue() - v0[(size_t)i]) < 1.0e-4f;
+    std::printf("undo and redo: steps %s, kit %s\n", ok ? "passed" : "FAILED", kits ? "passed" : "FAILED");
+    return fails + (ok ? 0 : 1) + (kits ? 0 : 1);
+}
+
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     if (std::getenv("SEQTEST") != nullptr)
-        return clockTest();
+        return clockTest() + linkTest();
     juce::String out = argc > 1 ? argv[1] : "shot.png";
     float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
     DrumfruitProcessor proc;
@@ -350,6 +391,14 @@ int main(int argc, char **argv)
         std::printf("right-click test: %d parts, %d parameters changed\n", n, changed);
         if (changed)
             return 1;
+    }
+    if (const char *whole = std::getenv("WHOLE")) {      /* the window with its bar */
+        proc.lead = std::getenv("LED") != nullptr ? 2 : 0;
+        ed->setSize(dfui::Panel::W, dfui::Panel::H + dfui::Bar::H);
+        auto im = ed->createComponentSnapshot(ed->getLocalBounds(), true, scale);
+        juce::File out(whole); out.deleteFile();
+        juce::FileOutputStream os(out);
+        return juce::PNGImageFormat().writeImageToStream(im, os) ? 0 : 1;
     }
     juce::Image img(juce::Image::RGB, juce::roundToInt(dfui::Panel::W * scale), juce::roundToInt(dfui::Panel::H * scale), true);
     {

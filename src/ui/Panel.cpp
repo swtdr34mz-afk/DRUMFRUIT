@@ -347,7 +347,7 @@ struct Panel::Led : juce::Component
     std::function<juce::Colour()> colourFn;
     bool state = false;
     Led(float cx, float cy, juce::Colour c) : colour(c) { setBounds((int)(cx - 9), (int)(cy - 9), 18, 18); }
-    bool hitTest(int, int y) override { return y >= 2 && y < 16; }     /* (the pages' lamps stand 14 apart: never the next one's click) */
+    bool hitTest(int, int y) override { return y >= 2 && y < 16; }     /* (stacked ones, 14 apart: no click area on the neighbour's) */
     void paint(juce::Graphics &g) override
     {
         auto c = getLocalBounds().toFloat().getCentre();
@@ -953,6 +953,7 @@ void Panel::build()
             proc.unquantized = !proc.unquantized.load();
             shiftHeld = false;
         } else
+            if (!proc.recording.load()) { proc.beforeRecording(); }   /* (what gets played in: one step back) */
             proc.recording = !proc.recording.load();
     };
     auto *stop = btn(364, 100, 56, 54, "");

@@ -31,16 +31,18 @@ public:
     bool gmShown = true, splitShown = false;                  /* the MIDI map shown on its key */
     std::function<void()> onStudio;              /* PANEL / STUDIO */
     std::function<void()> onDark;                /* DARK / LIGHT: the case */
+    juce::String tipAt(juce::Point<int> pt) const;
     bool studio = false;
 
 private:
-    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_OUTS, B_MIDI, B_STUDIO, B_DARK, NB };
+    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_OUTS, B_MIDI, B_STUDIO, B_DARK, B_UNDO, B_REDO, B_LEAD, NB };
     juce::Rectangle<float> box(int b) const;
     void timerCallback() override;
     void kitMenu();
     void saveDialog();
     DrumfruitProcessor &proc;
     juce::String shown;
+    int seenVersion = -1, seenLead = -1;
     std::unique_ptr<juce::AlertWindow> dialog;
 };
 } // namespace dfui
@@ -51,6 +53,7 @@ public:
     explicit DrumfruitEditor(DrumfruitProcessor &);
     void paint(juce::Graphics &) override {}
     void resized() override;
+    bool keyPressed(const juce::KeyPress &k) override { return proc.history.key(k); }
     dfui::Panel &getPanel() { return panel; }
     dfui::Studio &getStudio() { return studio; }
     dfui::Bar &getBar() { return bar; }

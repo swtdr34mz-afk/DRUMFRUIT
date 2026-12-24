@@ -10,6 +10,7 @@
 #include <cmath>
 #include "Voices.h"
 #include "Pattern.h"
+#include "../common/SwtdLead.h"
 #include "Fx.h"
 
 namespace df
@@ -47,6 +48,11 @@ public:
 
     /* an instrument played now (MIDI, a pad); the hats: I_CH / I_OH */
     void play(int inst, Hit h);
+    /* A HOST LEADS (D4WN's BEAT, SWTD Link): it says with a note when a step of a pattern plays; the step's accent, Color,
+       repeats, locks, shift and swing come from here. beats: the note's place in the song. false: the pattern has no hit
+       there (the caller plays a plain one) */
+    bool led = false;
+    bool hostHit(int inst, int pattern, double beats);
     /* the DAW went back a loop of so many beats (0: it jumped elsewhere): the song and a pattern change go on */
     void rebase(double beats);
     /* render n samples (mono, into both channels when R is given) with the clock at t */
@@ -144,6 +150,8 @@ private:
     };
     void collect(const Pattern &pat, double from, double to, const Span &b);
     void sequence(double from, double to, const Span &b);
+    swtd::LeadGrid grid;
+    swtd::LeadQueue<Hit> due;
     bool loopActive = false;
     double loopStart = 0.0, lastSwitch = -1.0, posNow = 0.0, rollCtr = 0.0;
     uint32_t lastRoll = 0;
