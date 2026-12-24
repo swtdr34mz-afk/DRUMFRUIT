@@ -131,6 +131,7 @@ public:
     swtd::History history;
     void beforePattern(int i, const char *what);
     void beforeSong(const char *what);
+    void beforeRecording();     /* what gets played in, whatever pattern the song is on: one step back */
     void beforeKit();
     /* who plays the pattern: this machine (DAWLESS), the DAW by notes (the own sequencer quiet), or D4WN's BEAT, which
        leads: it says when, this machine adds the steps' details (SWTD Link) */

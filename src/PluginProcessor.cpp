@@ -456,6 +456,20 @@ void DrumfruitProcessor::beforePattern(int i, const char *what)
     });
 }
 
+void DrumfruitProcessor::beforeRecording()
+{
+    history.close();
+    history.before("recording", "RECORDING", [this]() -> swtd::History::Restore {
+        auto all = std::make_shared<std::vector<Pattern>>();
+        for (int i = 0; i < NPATTERN; ++i) all->push_back(patternCopy(i));
+        return [this, all] {
+            const juce::SpinLock::ScopedLockType l(patLock);
+            for (int i = 0; i < NPATTERN; ++i) engine.patterns[i] = (*all)[(size_t)i];
+        };
+    });
+    history.close();
+}
+
 void DrumfruitProcessor::beforeSong(const char *what)
 {
     history.before("song", what, [this]() -> swtd::History::Restore {

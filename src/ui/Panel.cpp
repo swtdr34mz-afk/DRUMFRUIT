@@ -951,7 +951,7 @@ void Panel::build()
             proc.unquantized = !proc.unquantized.load();
             shiftHeld = false;
         } else
-            if (!proc.recording.load()) { proc.beforePattern(proc.patternNow.load(), "RECORDING"); proc.history.close(); }   /* (what gets played in: one step back) */
+            if (!proc.recording.load()) { proc.beforeRecording(); }   /* (what gets played in: one step back) */
             proc.recording = !proc.recording.load();
     };
     auto *stop = btn(364, 100, 56, 54, "");
