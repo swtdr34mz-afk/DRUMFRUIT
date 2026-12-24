@@ -5,6 +5,7 @@
 #include "Render.h"
 #include "BinaryData.h"
 #include <cmath>
+#include "../../common/SwtdPicture.h"
 
 using namespace df;
 
@@ -1331,7 +1332,7 @@ void Panel::renderBackground(float sc)
     addFingerprints(bg, sc, prints, 77u);
     /* the print (lines, names, the display window, the strips, dust and scratches) on a layer of its own, drawn where
      * it was built, then its bands laid onto the face in their places */
-    juce::Image ink(juce::Image::ARGB, bg.getWidth(), bg.getHeight(), true);
+    juce::Image ink = swtd::picture(juce::Image::ARGB, bg.getWidth(), bg.getHeight(), true);
     {
     juce::Graphics g(ink);
     g.addTransform(juce::AffineTransform::scale(sc));
