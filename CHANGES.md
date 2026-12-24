@@ -7,7 +7,9 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
-- UNDO and REDO in the top bar, for steps, song and kit (Ctrl/Cmd + Z, with Shift to go forward). [minor] <!-- no-announce -->
+
+## 2.7
+- UNDO and REDO in the top bar, for steps, song and kit (Ctrl/Cmd + Z, with Shift to go forward). <!-- no-announce -->
 - DAWLESS | DAW in the top bar: who plays the pattern, this machine or your DAW's notes. <!-- no-announce -->
 - In D4WN, BEAT shows the pattern and plays your song: the machine adds its accents, Color, repeats, locks, shift and swing. <!-- no-announce -->
 - Fix: a note that came while the panel was writing a pattern is played, not lost. <!-- no-announce -->
