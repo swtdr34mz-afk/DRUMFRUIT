@@ -181,6 +181,9 @@ private:
     void handleMidi(const juce::MidiMessage &m, double beats);
     bool hostMessage(const juce::MidiMessage &m);
     void writeLink(juce::XmlElement &xml) const;
+    std::vector<df::Pattern> factory;            /* bank A as it came: untouched and not used by the song or a host, it is free for one */
+    std::atomic<juce::uint32> hostUses{0};       /* the patterns a host has played or written (bit 0: A1) */
+    bool freeForHost(int i, const df::Pattern &now, const std::vector<int> &sg) const;
     swtd::link::LateMidi waiting;                /* (notes that came while the panel was writing a pattern) */
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
