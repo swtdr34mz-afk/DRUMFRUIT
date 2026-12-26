@@ -1,0 +1,25 @@
+{
+  "swtdCard": 1,
+  "plugin": "DRUMFRUIT INSECT",
+  "shelf": "DRUM",
+  "kind": "drums",
+  "tile": {
+    "code": "DF",
+    "name": "DRUMFRUIT INSECT",
+    "body": "#2b2f35",
+    "accent": "#ff8a1f",
+    "steps": "#ff8a3d"
+  },
+  "pitch": "none",
+  "beat": true,
+  "tip": {
+    "roles": [
+      "drums"
+    ],
+    "genres": [
+      "techno",
+      "hiphop"
+    ],
+    "text": "DRUMFRUIT INSECT for raw, dirty drums."
+  }
+}

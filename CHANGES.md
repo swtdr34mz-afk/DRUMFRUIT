@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- In D4WN: every clip in BEAT can get a pattern of its own now. The factory patterns counted as used, so there was hardly one left, and the last one could be written over. Those you changed, play or have in the song stay as they are <!-- no-announce -->
 
 ## 2.7
 - UNDO and REDO in the top bar, for steps, song and kit (Ctrl/Cmd + Z, with Shift to go forward). <!-- no-announce -->
