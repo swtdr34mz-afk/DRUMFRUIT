@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 2.9
 - Fixed: kick, snares, toms and FM drum could click when they are hit again while they still sound, louder or softer from hit to hit. The old hit now fades out under the new one, the attack stays the same. Your own files on SAMPLE too. <!-- no-announce -->
 - SAMPLE: the closed hat chokes the open one in the same time at every sample rate. <!-- no-announce -->
 
