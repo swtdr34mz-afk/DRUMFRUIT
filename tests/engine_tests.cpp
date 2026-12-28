@@ -467,6 +467,32 @@ int main()
                     CHECK(a + b == want, "clock: host %d block %d bpm %.1f mode %d: %d hits for %d", host, blk, bpm, mode, a + b, want);
                     CHECK(!mode || std::abs(a - b) <= 4, "clock: host %d block %d bpm %.1f: the song plays %d of A, %d of B", host, blk, bpm, a, b);
                 }
+    /* a new hit while the old one still sounds: the drums that start their waves from rest go on from the old hit's last
+     * sample (the kick's own click is most of its limit); a file on SAMPLE too */
+    for (int color = 0; color < 2; ++color)
+        for (int file = 0; file < 2; ++file)
+            for (auto [inst, limit] : {std::pair<int, float>{I_KICK, 0.16f}, {I_SN2, 0.06f}, {I_TOMH, 0.03f}, {I_TOML, 0.03f}, {I_FM, 0.02f}}) {
+                static SampleData sine;
+                sine.d.resize(48000);
+                for (size_t i = 0; i < sine.d.size(); ++i) sine.d[i] = 0.7f * std::sin((float)i * 0.0072f);
+                float worst = 0.0f, level = 0.0f;
+                for (int off = 0; off < 100; ++off) {
+                    auto e = std::make_unique<Engine>();
+                    e->prepare(48000.0f);
+                    if (file) e->samples[inst].store(&sine);
+                    Hit h;
+                    h.color = color == 1;
+                    float l = 0.0f, r = 0.0f;
+                    e->play(inst, h);
+                    for (int i = 0; i < 2400 + off * 9; ++i) e->process(&l, &r, 1, Transport());
+                    const float before = l;
+                    e->play(inst, h);
+                    e->process(&l, &r, 1, Transport());
+                    worst = std::max(worst, std::fabs(l - before));
+                    level = std::max(level, std::fabs(before));
+                }
+                CHECK(level > 0.05f && worst < limit, "%s hit again (color %d, file %d): a jump of %.3f (the old hit at %.3f)", INST_NAME[inst], color, file, worst, level);
+            }
     if (fails) { std::printf("%d failed\n", fails); return 1; }
     std::printf("all engine tests passed\n");
     return 0;

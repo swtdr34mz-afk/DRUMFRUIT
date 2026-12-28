@@ -35,7 +35,8 @@ void Engine::prepare(float sampleRate)
 void Engine::reset()
 {
     for (auto &p : splay)
-        p.on = false;
+        p.on = false, p.carry.prepare(sr);
+    chokeK = std::pow(0.995f, 48000.0f / sr);
     for (auto &v : lockNow)
         for (auto &k : v)
             k = 0;
@@ -152,8 +153,9 @@ void Engine::play(int inst, Hit h)
     /* a drum on SAMPLE plays its file instead of its circuit (a closed hat still chokes the open one) */
     if (const SampleData *sd = samples[inst].load(std::memory_order_acquire)) {
         if (inst == I_CH && splay[I_OH].on)
-            splay[I_OH].fade = 0.995f;
+            splay[I_OH].fade = std::min(splay[I_OH].fade, chokeK);
         auto &p = splay[inst];
+        p.carry.hit(p.on);
         p.s = sd, p.pos = 0.0, p.t = 0.0f, p.vel = h.vel, p.acc = h.accent ? 1.0f : 0.0f, p.fade = 1.0f, p.on = true;
         return;
     }
@@ -345,10 +347,10 @@ float Engine::sampleTick(int inst)
     if (p.pos + 64.0 > len)   /* (the last few samples fade: no click where it ends) */
         amp *= (float)std::max(0.0, (len - p.pos) / 64.0);
     if (p.fade < 1.0f)
-        p.fade *= 0.995f, amp *= p.fade;
+        p.fade *= chokeK, amp *= p.fade;
     p.t += 1.0f / sr;
     float lv = lockedParam(inst, LEV[inst]);
-    return x * amp * lv * lv * (0.55f + 0.45f * p.vel) * (1.0f + p.acc * 0.3f) * 1.1f;
+    return p.carry.tick(x * amp * lv * lv * (0.55f + 0.45f * p.vel) * (1.0f + p.acc * 0.3f) * 1.1f);
 }
 
 void Engine::renderOne(float &outL, float &outR, int s)

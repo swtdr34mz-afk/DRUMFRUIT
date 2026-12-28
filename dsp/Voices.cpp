@@ -35,11 +35,15 @@ void Kick::prepare(float s, uint32_t seed)
 
 void Kick::trigger(const Hit &h, const float *p)
 {
+    carry.hit(on);
+    if (on)
+        colorLp.reset();   /* (the carry brings the old hit's rest: not twice) */
     on = true;
     col = h.color;
     amp = hitAmp(h, p);
     accSweep = h.accent ? 1.0f + 0.5f * p[P_ACCENT] : 1.0f;
-    ph = 0.0f;                                        /* the bridged-T rings from rest: always the same attack */
+    ph = 0.0f;                                        /* the bridged-T rings from rest: always the same attack (the
+                                                       * old hit fades out under it: Carry) */
     f0 = expMap(p[P_KICK_PITCH], 32.0f, 120.0f) * tune();
     amp1.trigger(expMap(p[P_KICK_DECAY], 0.04f, 1.1f) * accLen(h, p) * decayK(), sr, 1.0f, 0.0004f);
     sweep1.trigger(0.0065f, sr);
@@ -64,7 +68,7 @@ float Kick::tick(const float *p)
     }
     if (amp1.done())
         on = false;
-    return y * amp * levelOf(p[P_KICK_LEVEL]) * 0.95f;
+    return carry.tick(y * amp * levelOf(p[P_KICK_LEVEL]) * 0.95f);
 }
 
 /* ---------------------------------------------------------------- SNARE 1
@@ -79,6 +83,7 @@ void Snare1::prepare(float s, uint32_t seed)
 
 void Snare1::trigger(const Hit &h, const float *p)
 {
+    carry.hit(on);
     on = true;
     col = h.color;
     amp = hitAmp(h, p);
@@ -104,10 +109,12 @@ float Snare1::tick(const float *p)
     noiseBp.tick(noiseHp.hp);
     float sn = (0.6f * noiseHp.hp + 0.7f * noiseBp.bp) * snap.tick();
     float t = p[P_SN1_TONE];
-    float y = b * (1.25f - 0.95f * t) * (col ? 1.25f : 1.0f) + sn * (0.25f + 1.05f * t);
+    float lev = amp * levelOf(p[P_SN1_LEVEL]) * 0.8f;
+    /* (only the heads start again from rest and need the carry; the snares' noise runs on) */
+    b = carry.tick(b * (1.25f - 0.95f * t) * (col ? 1.25f : 1.0f) * lev);
     if (snap.done() && body1.done())
         on = false;
-    return y * amp * levelOf(p[P_SN1_LEVEL]) * 0.8f;
+    return b + sn * (0.25f + 1.05f * t) * lev;
 }
 
 /* ---------------------------------------------------------------- SNARE 2
@@ -121,6 +128,7 @@ void Snare2::prepare(float s, uint32_t seed)
 
 void Snare2::trigger(const Hit &h, const float *p)
 {
+    carry.hit(on);
     on = true;
     col = h.color;
     amp = hitAmp(h, p);
@@ -170,7 +178,7 @@ float Snare2::tick(const float *p)
         if (env.done())
             on = false;
     }
-    return y * amp * levelOf(p[P_SN2_LEVEL]) * 0.85f;
+    return carry.tick(y * amp * levelOf(p[P_SN2_LEVEL]) * 0.85f);
 }
 
 /* ---------------------------------------------------------------- TOMS
@@ -184,6 +192,7 @@ void Tom::prepare(float s, uint32_t seed, bool hi)
 
 void Tom::trigger(const Hit &h, const float *p)
 {
+    carry.hit(on);
     on = true;
     col = h.color;
     amp = hitAmp(h, p);
@@ -206,7 +215,7 @@ float Tom::tick(const float *p)
     float y = roundSine(ph, 1.3f) * env.tick() + 0.4f * strikeBp.bp * strike.tick();
     if (env.done())
         on = false;
-    return y * amp * levelOf(p[P_TOM_LEVEL]) * 0.85f;
+    return carry.tick(y * amp * levelOf(p[P_TOM_LEVEL]) * 0.85f);
 }
 
 /* ---------------------------------------------------------------- METAL */
@@ -360,6 +369,7 @@ void FmDrum::prepare(float s, uint32_t seed) { prepareBase(s, seed); }
 
 void FmDrum::trigger(const Hit &h, const float *p)
 {
+    carry.hit(on);
     on = true;
     col = h.color;
     amp = hitAmp(h, p);
@@ -386,6 +396,6 @@ float FmDrum::tick(const float *p)
     float y = std::sin(TAU * phC + mod) * env.tick();
     if (env.done())
         on = false;
-    return y * amp * levelOf(p[P_FM_LEVEL]) * 0.8f;
+    return carry.tick(y * amp * levelOf(p[P_FM_LEVEL]) * 0.8f);
 }
 } // namespace df
