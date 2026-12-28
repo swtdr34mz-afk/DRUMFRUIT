@@ -37,9 +37,11 @@ struct VoiceBase {
     int thermLeft = 0;
     float amp = 0.0f;                    /* this hit's loudness (velocity, accent) */
     bool on = false;
+    Carry carry;                         /* the hit before, fading under this one */
     void prepareBase(float s, uint32_t seed)
     {
         sr = s;
+        carry.prepare(s);
         rng = Rng(seed);
         tol = 1.0f + 0.012f * rng.bi();
         tolLevel = 1.0f + 0.05f * rng.bi();

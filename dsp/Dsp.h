@@ -69,6 +69,24 @@ struct OnePole {
     float hp(float x) { return x - lp(x); }
 };
 
+/* what still sounds of the hit before, when the new one starts its waves from rest: it goes on from its last sample and
+ * fades out under the new hit within a few ms (1.4 ms to 1/e), so the retriggered drum does not jump to zero */
+struct Carry {
+    float last = 0, v = 0, k = 0.985f;
+    void prepare(float sr) { k = decayCoef(0.0014f, sr); }
+    void hit(bool sounding) { v = sounding ? last : 0.0f; }
+    float tick(float y)
+    {
+        if (v != 0.0f) {
+            y += v;
+            v *= k;
+            if (std::fabs(v) < 1e-6f)
+                v = 0.0f;
+        }
+        return last = y;
+    }
+};
+
 struct DcBlock {
     float x1 = 0, y1 = 0, r = 0.9995f;
     void set(float sr) { r = std::exp(-TAU * 12.0f / sr); }

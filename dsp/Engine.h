@@ -70,7 +70,9 @@ public:
         double pos = 0.0;
         float t = 0.0f, vel = 0.0f, acc = 0.0f, fade = 1.0f;
         bool on = false;
+        Carry carry;   /* (hit again while it plays: the old one fades out under the new) */
     } splay[NINST];
+    float chokeK = 0.995f;   /* (a sample's step of the open hat's choke: 4 ms at every rate) */
     float sampleTick(int inst);
     /* the separate outputs: a drum with one goes there (dry: before the distortion, VIBE and its send) and not into the
        main mix; nullptr: in the mix. sepAt: where process()'s first sample lands in them */
