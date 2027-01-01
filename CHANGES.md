@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 3.0
 - SWING, RANDOM and RATE show their value now: a white line on the knob and a scale round it, like the other knobs. Before, you could not see where they stood. With CURRENT TRACK lit the knob shows that drum's own value
 
 ## 2.9
