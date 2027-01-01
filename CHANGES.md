@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- SWING, RANDOM and RATE show their value now: a white line on the knob and a scale round it, like the other knobs. Before, you could not see where they stood. With CURRENT TRACK lit the knob shows that drum's own value
 
 ## 2.9
 - Fixed: kick, snares, toms and FM drum could click when they are hit again while they still sound, louder or softer from hit to hit. The old hit now fades out under the new one, the attack stays the same. Your own files on SAMPLE too. <!-- no-announce -->

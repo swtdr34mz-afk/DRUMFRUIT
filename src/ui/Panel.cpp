@@ -69,7 +69,6 @@ struct Panel::Knob : juce::Component
     uint32_t seed;
     float value = 0.0f, dragStart = 0.0f;
     int dragY = 0;
-    bool endless;
     juce::Image cache;
     float cacheAngle = -100.0f, cacheScale = 0.0f;
     /* another value in its place for a while (CURRENT TRACK: the track's swing; SHIFT: a step's timing) */
@@ -79,8 +78,8 @@ struct Panel::Knob : juce::Component
     float ovShown = -1.0f;
     bool ovDrag = false;
 
-    Knob(DrumfruitProcessor &p, int paramIndex, float cx, float cy, float dia, KnobStyle st, uint32_t sd, bool endlessTurns = false)
-        : proc(p), param(p.param(paramIndex)), d(dia), style(st), seed(sd), endless(endlessTurns)
+    Knob(DrumfruitProcessor &p, int paramIndex, float cx, float cy, float dia, KnobStyle st, uint32_t sd)
+        : proc(p), param(p.param(paramIndex)), d(dia), style(st), seed(sd)
     {
         float m = shadowMargin(d);
         setBounds(juce::Rectangle<float>(cx - d * 0.5f - m, cy - d * 0.5f - m, d + 2 * m, d + 2 * m).getSmallestIntegerContainer());
@@ -97,9 +96,7 @@ struct Panel::Knob : juce::Component
     }
     float angle() const
     {
-        /* the endless encoders: three turns over the range; the others: +-150 degrees */
-        float v = shown();
-        return endless ? v * 6.2831853f * 3.0f : (v * 2.0f - 1.0f) * KNOB_ARC;
+        return (shown() * 2.0f - 1.0f) * KNOB_ARC;
     }
     bool overridden() const { return ovOn && ovOn(); }
     float shown() const { return overridden() ? ovGet() : value; }
@@ -861,10 +858,10 @@ void Panel::build()
 {
     using M = DrumfruitProcessor;
     uint32_t sd = 1000;
-    auto knob = [&](int param, float x, float y, float d = 46.0f, KnobStyle st = KS_WHITE, bool endless = false) {
+    auto knob = [&](int param, float x, float y, float d = 46.0f, KnobStyle st = KS_WHITE) {
         if (st == KS_WHITE && x > 220.0f && y > 430.0f && y < 700.0f)
             st = KS_ALU;                          /* (the instruments' channels: graphite and aluminium) */
-        auto *k = add<Knob>(proc, param, x, y, d, st, sd++, endless);
+        auto *k = add<Knob>(proc, param, x, y, d, st, sd++);
         knobs.push_back(k);
         return k;
     };
@@ -894,10 +891,10 @@ void Panel::build()
     /* the output circuit */
     knob(P_DIST, 946, 98, 50.0f);
     knob(P_MASTER, 1107, 98, 54.0f, KS_BLACK_POINTER);
-    /* the encoders: tempo, swing, random */
-    knob(P_TEMPO, 157, 216, 50.0f, KS_ENCODER, true);
-    auto *swingK = knob(P_SWING, 598, 214, 46.0f, KS_ENCODER, true);
-    auto *randK = knob(P_RANDOM, 777, 214, 46.0f, KS_ENCODER, true);
+    /* tempo, swing, random: encoders on the hardware; here with a white line and a scale, so their value can be read */
+    knob(P_TEMPO, 157, 216, 46.0f, KS_BLACK_POINTER);
+    auto *swingK = knob(P_SWING, 598, 214, 42.0f, KS_BLACK_POINTER);
+    auto *randK = knob(P_RANDOM, 777, 214, 42.0f, KS_BLACK_POINTER);
     /* Shift + SWING: the selected step's timing (-50 .. +50 %); CURRENT TRACK: the track's own swing / random */
     swingK->ovOn = [this] { return (shiftHeld && selStep >= 0) || ctSwing; };
     swingK->ovGet = [this] {
@@ -1582,8 +1579,6 @@ void Panel::renderBackground(float sc)
     text(g, "Cym", 760, 438, 8.5f, INK, true, 40);
     text(g, "Cow", 760, 462, 8.5f, INK, true, 40);
     for (auto *k : knobs) {
-        if (k->style == KS_ENCODER)
-            continue;
         /* the scale: 21 ticks round it, longer at both ends and the middle */
         auto c = builtAt(k->getBounds().toFloat().getCentre());
         const bool onPlate = c.y > 850.0f;
