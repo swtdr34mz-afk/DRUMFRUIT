@@ -16,10 +16,14 @@
 #include "SwtdDrag.h"
 #include "SwtdLink.h"
 #include "../common/SwtdUndo.h"
+#include "../common/SwtdStems.h"
 
-class DrumfruitProcessor : public juce::AudioProcessor
+class DrumfruitProcessor : public juce::AudioProcessor, public swtd::stems::Host
 {
 public:
+    /* STEMS: every track as its own WAV, and the mix (common/SwtdStems.h) */
+    swtd::stems::Job stemJob() override;
+    void stemSetup(juce::AudioProcessor &copy, bool split) override;
     std::shared_ptr<void> uiKeep;   /* (the editor's drawn parts, see createEditor) */
 private:
 public:

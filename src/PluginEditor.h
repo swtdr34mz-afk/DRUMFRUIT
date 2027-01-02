@@ -19,6 +19,10 @@ public:
     static constexpr int H = 46;
     explicit Bar(DrumfruitProcessor &p) : proc(p)
     {
+        /* STEMS: every drum as its own WAV (common/SwtdStems.h) */
+        stems.paintFn = swtd::stems::barLook([](float s) { return font(s, true); }, 14.0f, 0xffe6e3dc, 0xffff8a2a, 0xff0c0c0d, {0xff3c3e42, 0xff28292c}, {0xff4c4e53, 0xff34363a});
+        stems.setBounds(950, 7, 64, H - 14);
+        addAndMakeVisible(stems);
         timerCallback();
         startTimerHz(8);
     }
@@ -40,6 +44,7 @@ private:
     void kitMenu();
     void saveDialog();
     DrumfruitProcessor &proc;
+    swtd::stems::Key stems{proc, proc};
     juce::String shown;
     int seenVersion = -1, seenLead = -1;
     std::unique_ptr<juce::AlertWindow> dialog;
