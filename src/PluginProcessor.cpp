@@ -1056,4 +1056,42 @@ void DrumfruitProcessor::setStateInformation(const void *data, int sizeInBytes)
     kitLoaded = kitOf(currentKit.load());
 }
 
+/* ---------------------------------------------------------------------------------------- the stems --- */
+swtd::stems::Job DrumfruitProcessor::stemJob()
+{
+    double bpm = lastBpm.load();
+    if (bpm < 20.0 || bpm > 400.0) bpm = bpmOf(params[P_TEMPO]->getValue());
+    swtd::stems::Job j;
+    j.product = "DRUMFRUIT INSECT";
+    j.bpm = bpm;
+    const double div = DIV_BEATS[stepOf(P_DIV, params[P_DIV]->getValue())];
+    const auto sg = songCopy();
+    j.song = uiMode.load() == M_SONG && !sg.empty();
+    if (j.song) {
+        j.beats = 0.0;
+        for (int p : sg) j.beats += juce::jmax(1, (int)patternCopy(p).length) * div;
+    } else {
+        const int pat = stepOf(P_PATTERN, params[P_PATTERN]->getValue());
+        const Pattern pc = patternCopy(pat);
+        j.beats = juce::jmax(1, (int)pc.length) * div;
+        j.name = juce::String(pc.name).trim();
+        if (j.name.isEmpty()) j.name = "Pattern " + juce::String::charToString((juce::juce_wchar)('A' + pat / 16)) + juce::String(pat % 16 + 1);
+    }
+    return j;
+}
+
+void DrumfruitProcessor::stemSetup(juce::AudioProcessor &copy, bool split)
+{
+    auto &c = static_cast<DrumfruitProcessor &>(copy);
+    c.lead = LEAD_OWN;
+    c.params[P_SEQ_MODE]->setValueNotifyingHost((float)SM_DAW / (float)(NSEQMODE - 1));
+    c.params[P_METRO_ON]->setValueNotifyingHost(0.0f);
+    c.splitOuts = split;
+    c.muteOn = muteOn.load();
+    c.soloOn = soloOn.load();
+    c.muteMask = muteMask.load();
+    c.soloMask = soloMask.load();
+    c.uiMode = uiMode.load();
+}
+
 juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new DrumfruitProcessor(); }
